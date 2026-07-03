@@ -110,6 +110,36 @@
 
 ## 任务影响面矩阵
 
+
+**粒度检查结果为"一个脚手架/基建交付"时的强制约束**：
+
+脚手架/基建交付任务（如模块骨架创建、Maven 接线、菜单权限种子、字典初始化、构建配置等）**不得包含任何业务实体 CRUD 设计**。其影响面必须严格遵守以下矩阵：
+
+| 影响面 | 脚手架/基建是否涉及 | 说明 | 违反时触发 Gate |
+| --- | --- | --- | --- |
+| 模块间交互 | **是** | Maven 依赖接线、pom.xml 修改、模块注册 | INTER_MODULE_CONTRACT_MISSING |
+| 权限/数据权限 | **是** | SQL 菜单权限种子、按钮权限初始化（不含业务实体的 CRUD 权限） | PERMISSION_CONTRACT_MISSING |
+| 字典/状态机 | **是** | SQL 业务字典初始化（sys_dict_type 和 sys_dict_data 插入） | STATE_TRANSITION_MISSING |
+| 初始化/迁移 | **是** | 目录骨架、.gitkeep、SQL 执行顺序 | MIGRATION_COMPATIBILITY_MISSING |
+| 配置/环境 | **是** | Maven 构建配置、npm 脚本、环境变量占位 | CONFIG_CONTRACT_MISSING |
+| 框架约定 | **是** | 分包结构、命名约定、目录规范 | FRAMEWORK_CONVENTION_MISSING |
+| 测试策略 | **是** | 构建测试（mvn test、npm build）、模块可导入性验证 | TEST_STRATEGY_MISSING |
+| 人工验收 | **是** | 模块编译通过、菜单权限 SQL 可执行、字典在管理页面可见 | MANUAL_ACCEPTANCE_UNCLEAR |
+| **以下影响面对脚手架/基建任务必须标记为"否"，否则触发 GAP_TASK_CRUD_TEMPLATE_HIT** |
+| 数据库/数据模型 | **否** | 脚手架不创建任何业务表或实体字段；只创建目录骨架 | DATABASE_SCHEMA_MISSING |
+| API 接口 | **否** | 脚手架不暴露任何业务 REST 接口；只注册模块到 Spring 容器 | API_CONTRACT_MISSING |
+| UI/项目风格 | **否** | 脚手架不包含任何业务页面；只创建前端目录骨架或空组件占位 | UI_DESIGN_MISSING |
+| 查询/导入导出 | **否** | 脚手架无业务数据查询、列表分页或导出逻辑 | QUERY_CONTRACT_MISSING |
+| 校验/错误语义 | **否** | 脚手架无业务字段校验；只校验 pom 依赖或 SQL 语法 | VALIDATION_CONTRACT_MISSING |
+| 日志/审计 | **否** | 脚手架不记录业务操作日志；构建日志除外 | AUDIT_LOG_CONTRACT_MISSING |
+| 外部系统接口 | **否** | 脚手架不对接外部 API 或消息队列 | EXTERNAL_INTERFACE_CONTRACT_MISSING |
+| 事务/并发/幂等 | **否** | 脚手架无业务事务边界 | TRANSACTION_CONTRACT_MISSING |
+| 异步任务/事件 | **否** | 脚手架不包含定时任务或事件监听 | ASYNC_JOB_CONTRACT_MISSING |
+| 性能/容量 | **否** | 脚手架无性能指标要求 | PERFORMANCE_CONSTRAINT_MISSING |
+| 安全/敏感数据 | **否** | 脚手架不处理敏感业务数据；构建配置的密钥占位除外 | SECURITY_CONTRACT_MISSING |
+| 文档/运维 | **是** | 模块 README、构建说明、SQL 执行顺序文档 | OPS_DOC_CONTRACT_MISSING |
+
+**非脚手架/基建交付任务使用下方通用影响面矩阵：**
 本矩阵只声明影响面，不在 PRD 展开详细技术设计。任一行“是否涉及”为“是”时，必须在 `design.md` 和 `implement.md` 写入对应章节；若任务低复杂度且本地工作流允许 PRD-only，也必须把“否”的原因写清楚，不得省略矩阵。
 
 | 影响面 | 是否涉及 | 设计位置 | 实现计划位置 | Gate |

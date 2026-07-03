@@ -110,6 +110,36 @@ Use concrete values. Keep these consistent with Project Contract Reference, acce
 
 ## Task Impact Matrix
 
+
+**Mandatory constraints when granularity is "one scaffolding/infrastructure deliverable"**:
+
+Scaffolding/infrastructure tasks (module skeleton, Maven wiring, menu seeds, dictionary init, build config) **must NOT contain any business entity CRUD design**. Impact surfaces must follow this matrix:
+
+| Surface | Scaffolding | Description | Gate on Violation |
+| --- | --- | --- | --- |
+| Inter-Module Interaction | **YES** | Maven wiring, pom.xml, module registration | INTER_MODULE_CONTRACT_MISSING |
+| Permission / Data Scope | **YES** | SQL menu seeds, button perms (NOT entity CRUD perms) | PERMISSION_CONTRACT_MISSING |
+| Dictionary / State Machine | **YES** | SQL dict init (sys_dict_type, sys_dict_data) | STATE_TRANSITION_MISSING |
+| Initialization / Migration | **YES** | Directory skeleton, .gitkeep, SQL order | MIGRATION_COMPATIBILITY_MISSING |
+| Configuration / Environment | **YES** | Maven config, npm scripts, env placeholders | CONFIG_CONTRACT_MISSING |
+| Framework Convention | **YES** | Package structure, naming, directory standards | FRAMEWORK_CONVENTION_MISSING |
+| Test Strategy | **YES** | Build tests (mvn test, npm build), import validation | TEST_STRATEGY_MISSING |
+| Manual Acceptance | **YES** | Module compiles, SQL executable, dicts visible | MANUAL_ACCEPTANCE_UNCLEAR |
+| **Below surfaces MUST be "NO" for scaffolding, or GAP_TASK_CRUD_TEMPLATE_HIT fires** |
+| Database / Data Model | **NO** | No business tables/fields; only directory skeleton | DATABASE_SCHEMA_MISSING |
+| API Interface | **NO** | No business REST endpoints; only Spring registration | API_CONTRACT_MISSING |
+| UI / Project Style | **NO** | No business pages; only frontend skeleton/placeholders | UI_DESIGN_MISSING |
+| Query / Import Export | **NO** | No business queries, pagination, export logic | QUERY_CONTRACT_MISSING |
+| Validation / Error Semantics | **NO** | No business field validation; only pom/SQL syntax | VALIDATION_CONTRACT_MISSING |
+| Audit / Logging | **NO** | No business operation logs; build logs excepted | AUDIT_LOG_CONTRACT_MISSING |
+| External System Interface | **NO** | No external API/MQ integration | EXTERNAL_INTERFACE_CONTRACT_MISSING |
+| Transaction / Concurrency | **NO** | No business transaction boundaries | TRANSACTION_CONTRACT_MISSING |
+| Async Job / Event | **NO** | No scheduled jobs or event listeners | ASYNC_JOB_CONTRACT_MISSING |
+| Performance / Capacity | **NO** | No performance metrics requirements | PERFORMANCE_CONSTRAINT_MISSING |
+| Security / Sensitive Data | **NO** | No sensitive business data; config secrets excepted | SECURITY_CONTRACT_MISSING |
+| Documentation / Operations | **YES** | Module README, build docs, SQL execution order | OPS_DOC_CONTRACT_MISSING |
+
+**Non-scaffolding tasks use the general impact matrix below:**
 This matrix declares impact surfaces only; do not expand detailed technical design in PRD. If any row is `yes`, write the corresponding sections in `design.md` and `implement.md`. If the task is low complexity and the local workflow permits PRD-only, still keep the matrix and clearly explain all `no` rows. Do not omit the matrix.
 
 | Surface | Involved | Design Location | Implementation Plan Location | Gate |
