@@ -18,7 +18,7 @@ from pathlib import Path
 
 PLACEHOLDER_RE = re.compile(
     r"\{Entity\}|\{domain\}|\{entity\}|<PageComponent>|<任务标题>|"
-    r"<path>|<domain>|<valid-token>|<token>|<why>|TBD|待定|视情况|"
+    r"<path>|<domain>|<valid-token>|<token>|<why>|\bTBD\b|待定|视情况|"
     r"根据实际情况|YOUR_KEY|API_KEY_HERE|待用户提供|待配置|待申请|"
     r"to be provided|pending config|depending on situation|as needed|depends"
 )
@@ -29,7 +29,14 @@ EXTERNAL_CONFIG_RE = re.compile(
     re.IGNORECASE,
 )
 
-GENERIC_ANGLE_RE = re.compile(r"<[A-Za-z0-9_.:/ -]+>")
+# ASCII generic angle placeholders (<ControllerClass>, <task-dir>, ...) are
+# only flagged OUTSIDE fenced/inline code, where angle brackets usually mean
+# real generics or HTML (List<String>, <div>). URLs are excluded.
+GENERIC_ANGLE_RE = re.compile(r"<(?!https?://)[A-Za-z0-9_.:/ -]+>")
+# CJK angle placeholders (<父任务目录>) are almost never legitimate code, so
+# they are flagged everywhere, including inside code fences.
+CJK_ANGLE_RE = re.compile(r"<[一-鿿][^<>]{0,40}>")
+INLINE_CODE_RE = re.compile(r"`[^`]*`")
 
 NEEDS_DESIGN_RE = re.compile(
     r"design\.md\s*[:：]?\s*(需要|required)|必要产物.*design\.md|写prd\.md\+design\.md",
@@ -116,11 +123,19 @@ def scan_files(
 
     for path in md_files + jsonl_files:
         text = read_text(path)
+        in_fence = False
         for lineno, line in enumerate(text.splitlines(), 1):
+            fence_delimiter = line.lstrip().startswith(("```", "~~~"))
+            if fence_delimiter:
+                in_fence = not in_fence
             if PLACEHOLDER_RE.search(line):
                 placeholder_hits.append(f"{rel(path, tasks_root)}:{lineno}")
-            elif GENERIC_ANGLE_RE.search(line):
+            elif CJK_ANGLE_RE.search(line):
                 angle_placeholder_hits.append(f"{rel(path, tasks_root)}:{lineno}")
+            elif not in_fence and not fence_delimiter:
+                prose = INLINE_CODE_RE.sub("", line)
+                if GENERIC_ANGLE_RE.search(prose):
+                    angle_placeholder_hits.append(f"{rel(path, tasks_root)}:{lineno}")
             if EXTERNAL_CONFIG_RE.search(line):
                 external_config_hits.append(f"{rel(path, tasks_root)}:{lineno}")
             for pattern in forbidden_patterns:

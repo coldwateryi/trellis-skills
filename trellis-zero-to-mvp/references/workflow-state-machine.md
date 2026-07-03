@@ -28,6 +28,20 @@ This file defines legal state transitions for `trellis-zero-to-mvp`. Do not trea
 - Before `S9` PASS, do not claim the task tree is executable.
 - Enter `S10` only after complete planning and Artifact Gate both PASS.
 
+## Phase-to-Gate Command Mapping
+
+`trellis_planning_gate.py --phase` always names the phase being **ENTERED**; the gate mechanically validates the previous phase's outputs. On `FAIL` the recorded phase does not advance.
+
+| Phase completed | Run with `--phase` | Mechanically validates | Results allowing entry |
+| --- | --- | --- | --- |
+| S0 | `S1_REQUIREMENT_LEDGER` | State-machine transition | PASS |
+| S1 | `S2_CONTRACT_LOCK` | Both requirement matrices exist and coverage counts reconcile | PASS |
+| S2 | `S3_FULL_MVP_TASK_CANDIDATES` | Contract Snapshot (profile, forbidden_tokens, evidence) | PASS |
+| S3 | `S4_PROGRESSIVE_BATCH_PLANNING` | Ledger header, status column, row legality (`CANDIDATE` is legal) | PASS / CONTINUE |
+| S4 each batch | `S4_PROGRESSIVE_BATCH_PLANNING` (re-entry) | Batch progress (`CONTINUE` = keep planning next batch) | PASS / CONTINUE |
+| S4 all batches | `S5_FULL_MVP_PLANNING_GATE` | Every child task terminal and assigned a Bxx batch | PASS |
+| S5 | `S6_USER_CONFIRMATION` | Terminal ledger + parent PRD draft free of placeholders | PASS |
+
 ## Subtask Planning Ledger Status
 
 | Status | Meaning | Terminal |

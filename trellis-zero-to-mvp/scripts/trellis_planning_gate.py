@@ -1,21 +1,30 @@
 #!/usr/bin/env python3
-"""Planning-phase mechanical gate for trellis-zero-to-mvp-zh.
+"""Planning-phase mechanical gate for trellis-zero-to-mvp / trellis-zero-to-mvp-zh.
 
-Run between each planning phase (S0-S5) to enforce state machine transitions,
-verify counting consistency, and detect small-model drift patterns.
+Run at every planning phase transition (S0-S6). `--phase` ALWAYS names the
+phase being ENTERED; the gate validates the outputs of the phase being exited:
 
-The model writes a stage_state.yaml at each phase boundary; this script reads
-it, validates the transition, checks matrices for numeric consistency, and
-outputs structured PASS/FAIL results. The model must NOT hand-fill gate results.
+  --phase S1_REQUIREMENT_LEDGER          validates S0 exit (transition only)
+  --phase S2_CONTRACT_LOCK               validates S1 outputs (requirement matrices)
+  --phase S3_FULL_MVP_TASK_CANDIDATES    validates S2 outputs (contract snapshot)
+  --phase S4_PROGRESSIVE_BATCH_PLANNING  validates S3 outputs (ledger candidates);
+                                         re-run after each batch (re-entry allowed)
+  --phase S5_FULL_MVP_PLANNING_GATE      validates S4 outputs (all tasks terminal, batched)
+  --phase S6_USER_CONFIRMATION           validates S5 outputs (terminal + parent PRD clean)
 
-Usage:
-  python trellis_planning_gate.py \\
-    --phase S2_CONTRACT_LOCK \\
-    --state-file .trellis/planning/planning-state.yaml \\
-    --matrix .trellis/planning/full-requirement-matrix.csv \\
-    --mvp-matrix .trellis/planning/mvp-coverage-matrix.csv \\
-    --ledger .trellis/planning/subtask-ledger.yaml \\
-    --contract .trellis/planning/contract-snapshot.yaml
+Results:
+  PASS      all blocking checks passed; enter the phase.
+  CONTINUE  no blocking failure, but batch planning is not finished yet
+            (only when entering/re-entering S4). Keep planning the next batch.
+            CONTINUE is an expected intermediate state, NOT an error.
+  FAIL      blocking failures; fix them before re-running. The recorded phase
+            does not advance on FAIL.
+
+The model must NOT hand-fill gate results. All counts come from parsing the
+matrix/ledger files; the ledger status column is located by header name
+(accepts both Chinese and English headers), never by fixed column position.
+
+Exit codes: 0 = PASS or CONTINUE, 1 = FAIL, 2 = usage error.
 """
 
 from __future__ import annotations
@@ -24,6 +33,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -46,25 +56,34 @@ VALID_STATES = [
 
 STATE_INDEX = {s: i for i, s in enumerate(VALID_STATES)}
 
-# Legal transitions: +0 (same phase re-enter), +1 (next phase), +n (back to
-# earlier phase = drift reset), but NEVER skip forward more than 1.
+
 def allowed_transition(prev: str | None, next_state: str) -> tuple[bool, str]:
-    if prev is None:
-        return next_state == "S0_DISCOVER_CONTEXT", f"First state must be S0_DISCOVER_CONTEXT, got {next_state}"
+    """+0 (re-enter, e.g. next batch), +1 (advance), backwards (Drift Reset).
+
+    Skipping forward more than one phase is illegal. A missing prior state is
+    treated as a fresh start: entering S0 or S1 is allowed (S0 has no gate
+    command of its own; the first gate call in the workflow enters S1).
+    """
     if next_state not in STATE_INDEX:
         return False, f"Unknown state: {next_state}"
+    if prev is None:
+        if next_state in ("S0_DISCOVER_CONTEXT", "S1_REQUIREMENT_LEDGER"):
+            return True, "Fresh start (no prior planning state)"
+        return False, (
+            f"No prior planning state; first gate call must enter "
+            f"S0_DISCOVER_CONTEXT or S1_REQUIREMENT_LEDGER, got {next_state}. "
+            f"Run trellis_planning_init.py to seed .trellis/planning/."
+        )
     if prev not in STATE_INDEX:
         return False, f"Unknown previous state: {prev}"
     diff = STATE_INDEX[next_state] - STATE_INDEX[prev]
     if diff == 0:
-        return True, "Re-entry into same phase (allowed, e.g. after gate fix)"
+        return True, "Re-entry into same phase (allowed, e.g. next batch or after gate fix)"
     if diff == 1:
         return True, "Forward one phase (allowed)"
     if diff < 0:
-        return True, f"Regression ({prev} -> {next_state}, -{abs(diff)} phases) — allowed only as explicit Drift Reset"
-    if diff > 1:
-        return False, f"ILLEGAL: skipped {diff - 1} phase(s) ({prev} -> {next_state}). Must progress one phase at a time."
-    return True, ""
+        return True, f"Regression ({prev} -> {next_state}) — allowed only as explicit Drift Reset"
+    return False, f"ILLEGAL: skipped {diff - 1} phase(s) ({prev} -> {next_state}). Must progress one phase at a time."
 
 
 # ---------------------------------------------------------------------------
@@ -88,38 +107,33 @@ def try_load_json(path: Path) -> dict | None:
 
 
 def try_load_yaml_as_json(path: Path) -> dict | None:
-    """Read a simple key:value YAML file and return as dict.
+    """Read a simple flat key:value YAML file and return as dict.
 
-    This is NOT a full YAML parser. It handles the subset used by
-    Stage State Packet and Contract Snapshot files.
+    NOT a full YAML parser. It handles the flat subset used by the
+    Contract Snapshot file and legacy planning-state files.
     """
     if not path.exists():
         return None
-    result = {}
-    text = read_text(path)
-    for line in text.splitlines():
+    result: dict = {}
+    for line in read_text(path).splitlines():
         line = line.strip()
         if not line or line.startswith("#") or line.startswith("---"):
             continue
         m = re.match(r"^(\w[\w_]*)\s*:\s*(.+)$", line)
         if m:
-            key = m.group(1).strip()
-            value = m.group(2).strip().strip('"').strip("'")
-            result[key] = value
+            result[m.group(1).strip()] = m.group(2).strip().strip('"').strip("'")
     return result
 
 
 def load_planning_state(state_file: Path) -> dict | None:
-    """Load the planning state YAML file written by the model."""
-    data = try_load_yaml_as_json(state_file)
-    if data:
+    """The gate writes JSON; also accept legacy flat-YAML state files."""
+    data = try_load_json(state_file)
+    if data is not None:
         return data
-    # Fallback: try loading as JSON
-    return try_load_json(state_file)
+    return try_load_yaml_as_json(state_file)
 
 
 def save_planning_state(state_file: Path, data: dict) -> None:
-    """Persist the gate result back into the state file."""
     state_file.parent.mkdir(parents=True, exist_ok=True)
     state_file.write_text(
         json.dumps(data, ensure_ascii=False, indent=2),
@@ -127,8 +141,20 @@ def save_planning_state(state_file: Path, data: dict) -> None:
     )
 
 
+# ---------------------------------------------------------------------------
+#  Markdown matrix parsing
+# ---------------------------------------------------------------------------
+
+def split_row(line: str) -> list[str]:
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def is_separator_row(cells: list[str]) -> bool:
+    return all(re.fullmatch(r":?-{3,}:?", c) for c in cells if c) and any(cells)
+
+
 def count_matrix_rows(matrix_path: Path) -> int | None:
-    """Count data rows in a pipe-delimited Markdown matrix file."""
+    """Count data rows (first cell = REQ-xxx) in a Markdown matrix file."""
     if not matrix_path.exists():
         return None
     count = 0
@@ -136,120 +162,237 @@ def count_matrix_rows(matrix_path: Path) -> int | None:
         line = line.strip()
         if not line.startswith("|"):
             continue
-        if "---" in line:
-            continue
-        cells = [c.strip() for c in line.strip("|").split("|")]
+        cells = split_row(line)
         if len(cells) >= 3 and cells[0].startswith("REQ-"):
             count += 1
     return count
 
 
-def extract_coverage_status_counts(mvp_matrix_path: Path) -> dict[str, int]:
-    """Count coverage statuses from MVP Coverage Matrix."""
-    counts = {"TASK": 0, "MERGED": 0, "BASELINE": 0, "OUT_OF_SCOPE": 0, "BLOCKED": 0}
+COVERAGE_STATUS_HEADERS = {"覆盖状态", "coverage status"}
+COVERAGE_STATUSES = ("TASK", "MERGED", "BASELINE", "OUT_OF_SCOPE", "BLOCKED")
+
+
+def extract_coverage_status_counts(mvp_matrix_path: Path) -> tuple[dict[str, int], list[str]]:
+    """Count coverage statuses from the MVP Coverage Matrix.
+
+    Locates the coverage-status column by header name (ZH `覆盖状态` or
+    EN `Coverage Status`) and only counts REQ- data rows, so legend rows and
+    other tables cannot inflate the counts. Returns (counts, invalid_rows).
+    """
+    counts = {s: 0 for s in COVERAGE_STATUSES}
+    invalid: list[str] = []
     if not mvp_matrix_path.exists():
-        return counts
-    for line in read_text(mvp_matrix_path).splitlines():
-        line = line.strip()
-        if not line.startswith("|"):
+        return counts, invalid
+
+    status_col: int | None = None
+    for line_no, line in enumerate(read_text(mvp_matrix_path).splitlines(), 1):
+        stripped = line.strip()
+        if not stripped.startswith("|"):
             continue
-        cells = [c.strip() for c in line.strip("|").split("|")]
-        for col_idx, cell in enumerate(cells):
-            cell_upper = cell.upper()
-            if cell_upper in counts:
-                counts[cell_upper] += 1
-    return counts
+        cells = split_row(stripped)
+        if is_separator_row(cells):
+            continue
+        lowered = [c.lower() for c in cells]
+        if status_col is None:
+            for idx, cell in enumerate(lowered):
+                if cell in COVERAGE_STATUS_HEADERS:
+                    status_col = idx
+                    break
+            continue
+        if not cells[0].startswith("REQ-"):
+            continue
+        if status_col >= len(cells):
+            invalid.append(f"line {line_no}: row has {len(cells)} cells, status column is {status_col + 1}")
+            continue
+        status = cells[status_col].upper()
+        if status in counts:
+            counts[status] += 1
+        else:
+            invalid.append(f"line {line_no}: {cells[0]} has unknown coverage status '{cells[status_col]}'")
+
+    if status_col is None:
+        # Fallback for matrices without the standard header: exact-match scan
+        # limited to REQ- rows so legend/enumeration rows are ignored.
+        for line in read_text(mvp_matrix_path).splitlines():
+            stripped = line.strip()
+            if not stripped.startswith("|"):
+                continue
+            cells = split_row(stripped)
+            if not cells or not cells[0].startswith("REQ-"):
+                continue
+            for cell in cells[1:]:
+                if cell.upper() in counts:
+                    counts[cell.upper()] += 1
+                    break
+    return counts, invalid
 
 
-def count_ledger_tasks(ledger_path: Path) -> dict:
-    """Count task states from Subtask Planning Ledger."""
-    result = {
-        "total_mvp_tasks": 0,
-        "ready_to_confirm": 0,
-        "blocked": 0,
-        "out_of_scope": 0,
-        "drafted": 0,
-        "candidate": 0,
-        "other": 0,
+# ---------------------------------------------------------------------------
+#  Subtask Planning Ledger parsing (header-name based, ZH/EN)
+# ---------------------------------------------------------------------------
+
+LEDGER_ID_HEADERS = {"task id"}
+LEDGER_STATUS_HEADERS = {"规划状态", "planning status"}
+LEDGER_BATCH_HEADERS = {"批次", "batch"}
+PLANNING_STATUSES = {
+    "CANDIDATE", "DRAFTED", "READY_TO_CONFIRM", "USER_CONFIRMED",
+    "CREATED", "ARTIFACTS_WRITTEN", "GATED_PASS", "BLOCKED", "OUT_OF_SCOPE",
+}
+TERMINAL_PLANNING_STATUSES = {"READY_TO_CONFIRM", "BLOCKED", "OUT_OF_SCOPE"}
+
+
+def parse_ledger(ledger_path: Path) -> dict:
+    """Parse the Subtask Planning Ledger Markdown table.
+
+    The status/batch columns are located by header name; fixed column
+    positions are never assumed, so extra or reordered columns are fine.
+    Malformed data rows are reported, never silently dropped.
+    """
+    result: dict = {
+        "file_exists": ledger_path.exists(),
+        "header_found": False,
+        "status_column_found": False,
+        "batch_column_found": False,
+        "rows": [],
+        "malformed": [],
     }
     if not ledger_path.exists():
         return result
+
+    id_col = status_col = batch_col = None
+    header_len = 0
     in_table = False
-    for line in read_text(ledger_path).splitlines():
+    for line_no, line in enumerate(read_text(ledger_path).splitlines(), 1):
         stripped = line.strip()
-        if stripped.startswith("| T") or stripped.startswith("| TASK"):
-            if "Task ID" in stripped or "需求 ID" in stripped:
-                continue
-            cells = [c.strip() for c in stripped.strip("|").split("|")]
-            if len(cells) >= 10:
-                result["total_mvp_tasks"] += 1
-                status = cells[9].upper()
-                if status == "READY_TO_CONFIRM":
-                    result["ready_to_confirm"] += 1
-                elif status == "BLOCKED":
-                    result["blocked"] += 1
-                elif status == "OUT_OF_SCOPE":
-                    result["out_of_scope"] += 1
-                elif status == "DRAFTED":
-                    result["drafted"] += 1
-                elif status == "CANDIDATE":
-                    result["candidate"] += 1
-                else:
-                    result["other"] += 1
-    result["non_terminal"] = result["candidate"] + result["drafted"] + result["other"]
+        if not stripped.startswith("|"):
+            in_table = False
+            continue
+        cells = split_row(stripped)
+        if is_separator_row(cells):
+            continue
+        lowered = [c.lower() for c in cells]
+        if not in_table:
+            if any(c in LEDGER_ID_HEADERS for c in lowered):
+                in_table = True
+                header_len = len(cells)
+                id_col = next(i for i, c in enumerate(lowered) if c in LEDGER_ID_HEADERS)
+                status_col = next((i for i, c in enumerate(lowered) if c in LEDGER_STATUS_HEADERS), None)
+                batch_col = next((i for i, c in enumerate(lowered) if c in LEDGER_BATCH_HEADERS), None)
+                result["header_found"] = True
+                result["status_column_found"] = status_col is not None
+                result["batch_column_found"] = batch_col is not None
+            continue
+
+        # Data row inside a ledger table.
+        if len(cells) != header_len:
+            result["malformed"].append(
+                f"line {line_no}: {len(cells)} cells but header has {header_len}"
+            )
+            continue
+        task_id = cells[id_col] if id_col is not None and id_col < len(cells) else ""
+        if not task_id:
+            result["malformed"].append(f"line {line_no}: empty Task ID cell")
+            continue
+        status = cells[status_col].upper() if status_col is not None else ""
+        if status_col is not None and status not in PLANNING_STATUSES:
+            result["malformed"].append(
+                f"line {line_no}: {task_id} has unknown planning status '{cells[status_col]}'"
+            )
+            continue
+        batch = cells[batch_col] if batch_col is not None else ""
+        result["rows"].append({"task_id": task_id, "status": status, "batch": batch, "line": line_no})
     return result
 
 
-def check_placeholder_in_text(text: str, sample_limit: int) -> tuple[int, list[str]]:
-    """Scan text for template placeholders and generic angle brackets."""
-    hits = []
-    patterns = [
-        r"\{Entity\}", r"\{domain\}", r"\{entity\}", r"<PageComponent>",
-        r"<任务标题>", r"<path>", r"<domain>", r"TBD", r"待定",
-        r"视情况", r"根据实际情况", r"YOUR_KEY", r"API_KEY_HERE",
-        r"待用户提供", r"待配置", r"待申请",
-    ]
-    for line_no, line in enumerate(text.splitlines(), 1):
-        for pat in patterns:
-            if re.search(pat, line):
-                hits.append(f"line {line_no}: {line.strip()[:80]}")
-                break
-    return len(hits[:sample_limit]), hits[:sample_limit]
-
-
-def check_angle_placeholder(text: str, sample_limit: int) -> tuple[int, list[str]]:
-    """Scan for generic angle-bracket placeholders like <ControllerClass>."""
-    hits = []
-    generic_re = re.compile(r"<[A-Za-z0-9_.:/ -]+>")
-    for line_no, line in enumerate(text.splitlines(), 1):
-        for m in generic_re.finditer(line):
-            hits.append(f"line {line_no}: {m.group()}")
-    return len(hits[:sample_limit]), hits[:sample_limit]
+def ledger_stats(parsed: dict) -> dict:
+    stats = {
+        "total_mvp_tasks": len(parsed["rows"]),
+        "ready_to_confirm": 0,
+        "blocked": 0,
+        "out_of_scope": 0,
+        "candidate": 0,
+        "drafted": 0,
+        "other": 0,
+        "malformed_rows": len(parsed["malformed"]),
+    }
+    for row in parsed["rows"]:
+        status = row["status"]
+        if status == "READY_TO_CONFIRM":
+            stats["ready_to_confirm"] += 1
+        elif status == "BLOCKED":
+            stats["blocked"] += 1
+        elif status == "OUT_OF_SCOPE":
+            stats["out_of_scope"] += 1
+        elif status == "CANDIDATE":
+            stats["candidate"] += 1
+        elif status == "DRAFTED":
+            stats["drafted"] += 1
+        else:
+            stats["other"] += 1
+    stats["terminal"] = stats["ready_to_confirm"] + stats["blocked"] + stats["out_of_scope"]
+    stats["non_terminal"] = stats["total_mvp_tasks"] - stats["terminal"]
+    return stats
 
 
 # ---------------------------------------------------------------------------
-#  Phase-specific checks
+#  Placeholder scanning (code-fence aware, shared with trellis_zero_gate.py)
 # ---------------------------------------------------------------------------
 
-def check_s1_requirement_ledger(
-    matrix_path: Path, mvp_matrix_path: Path
-) -> list[dict]:
-    """S1 checks: REQ completeness and matrix coverage consistency."""
-    failures = []
+PLACEHOLDER_RE = re.compile(
+    r"\{Entity\}|\{domain\}|\{entity\}|<PageComponent>|<任务标题>|"
+    r"<path>|<domain>|\bTBD\b|待定|视情况|根据实际情况|YOUR_KEY|"
+    r"API_KEY_HERE|待用户提供|待配置|待申请"
+)
+# ASCII generic angle placeholders (<ControllerClass>, <task-dir>, ...) are
+# only flagged OUTSIDE fenced/inline code, where angle brackets usually mean
+# real generics or HTML (List<String>, <div>). URLs are excluded.
+GENERIC_ANGLE_RE = re.compile(r"<(?!https?://)[A-Za-z0-9_.:/ -]+>")
+# CJK angle placeholders (<父任务目录>) are almost never legitimate code, so
+# they are flagged everywhere, including inside code fences.
+CJK_ANGLE_RE = re.compile(r"<[一-鿿][^<>]{0,40}>")
+INLINE_CODE_RE = re.compile(r"`[^`]*`")
+
+
+def scan_placeholders(text: str, sample_limit: int) -> tuple[int, list[str], int, list[str]]:
+    """Return (placeholder_hits, examples, angle_hits, angle_examples)."""
+    placeholder_hits: list[str] = []
+    angle_hits: list[str] = []
+    in_fence = False
+    for line_no, line in enumerate(text.splitlines(), 1):
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if PLACEHOLDER_RE.search(line):
+            placeholder_hits.append(f"line {line_no}: {line.strip()[:80]}")
+            continue
+        if CJK_ANGLE_RE.search(line):
+            angle_hits.append(f"line {line_no}: {line.strip()[:80]}")
+            continue
+        if not in_fence:
+            prose = INLINE_CODE_RE.sub("", line)
+            if GENERIC_ANGLE_RE.search(prose):
+                angle_hits.append(f"line {line_no}: {line.strip()[:80]}")
+    return (
+        len(placeholder_hits), placeholder_hits[:sample_limit],
+        len(angle_hits), angle_hits[:sample_limit],
+    )
+
+
+# ---------------------------------------------------------------------------
+#  Phase-entry checks (each validates the outputs of the phase being exited)
+# ---------------------------------------------------------------------------
+
+def check_enter_s2(matrix_path: Path, mvp_matrix_path: Path) -> tuple[list[dict], list[dict]]:
+    """Entering S2 validates S1 outputs: requirement matrices."""
+    failures: list[dict] = []
     req_count = count_matrix_rows(matrix_path)
     mvp_count = count_matrix_rows(mvp_matrix_path)
-
-    if req_count is None and mvp_count is None:
-        failures.append({
-            "code": "MATRIX_FILE_MISSING",
-            "detail": "Neither full-requirement-matrix.csv nor mvp-coverage-matrix.csv found",
-        })
-        return failures
 
     if req_count is None:
         failures.append({
             "code": "FULL_REQUIREMENT_MATRIX_MISSING",
-            "detail": "Full Requirement Matrix not found: can't verify coverage completeness",
+            "detail": f"Full Requirement Matrix not found: {matrix_path}",
         })
     elif req_count == 0:
         failures.append({
@@ -260,21 +403,23 @@ def check_s1_requirement_ledger(
     if mvp_count is None:
         failures.append({
             "code": "MVP_COVERAGE_MATRIX_MISSING",
-            "detail": "MVP Coverage Matrix not found: can't verify MVP scope",
+            "detail": f"MVP Coverage Matrix not found: {mvp_matrix_path}",
         })
-        return failures
+        return failures, []
 
-    if req_count and mvp_matrix_path.exists():
-        coverage_counts = extract_coverage_status_counts(mvp_matrix_path)
+    coverage_counts, invalid_rows = extract_coverage_status_counts(mvp_matrix_path)
+    for detail in invalid_rows:
+        failures.append({"code": "COVERAGE_STATUS_INVALID", "detail": detail})
+
+    if req_count:
         total_covered = sum(coverage_counts.values())
-        if total_covered > 0 and total_covered != req_count:
+        if total_covered != req_count:
             failures.append({
                 "code": "COVERAGE_COUNT_MISMATCH",
                 "detail": (
                     f"Full Requirement Matrix has {req_count} rows but "
                     f"MVP Coverage Matrix sums to {total_covered} "
-                    f"(TASK={coverage_counts['TASK']}, "
-                    f"MERGED={coverage_counts['MERGED']}, "
+                    f"(TASK={coverage_counts['TASK']}, MERGED={coverage_counts['MERGED']}, "
                     f"BASELINE={coverage_counts['BASELINE']}, "
                     f"OUT_OF_SCOPE={coverage_counts['OUT_OF_SCOPE']}, "
                     f"BLOCKED={coverage_counts['BLOCKED']})"
@@ -283,36 +428,32 @@ def check_s1_requirement_ledger(
                 "actual_sum": total_covered,
                 "breakdown": coverage_counts,
             })
+    return failures, []
 
-    return failures
 
-
-def check_s2_contract_lock(contract_path: Path) -> list[dict]:
-    """S2 checks: contract snapshot presence and completeness."""
-    failures = []
+def check_enter_s3(contract_path: Path) -> tuple[list[dict], list[dict]]:
+    """Entering S3 validates S2 outputs: Contract Snapshot."""
+    failures: list[dict] = []
     contract = try_load_yaml_as_json(contract_path)
 
-    if contract is None:
+    if contract is None or not contract:
         failures.append({
             "code": "CONTRACT_SNAPSHOT_MISSING",
-            "detail": "Contract Snapshot file not found or unparseable",
+            "detail": f"Contract Snapshot not found or unparseable: {contract_path}",
         })
-        return failures
+        return failures, []
 
-    # Check required fields
-    required_fields = ["profile", "backend_module", "database_table_prefix"]
-    for field in required_fields:
-        if field not in contract or not contract[field]:
-            continue  # Only warn for required fields
-
-    # Check for forbidden tokens section
-    if "forbidden_tokens" not in contract:
+    if str(contract.get("profile", "")).lower() in {"", "pending"}:
+        failures.append({
+            "code": "CONTRACT_PROFILE_MISSING",
+            "detail": "Contract Snapshot 'profile' field is missing or still 'pending' (see project-contract-profiles.md)",
+        })
+    if str(contract.get("forbidden_tokens", "")).lower() in {"", "pending"}:
         failures.append({
             "code": "FORBIDDEN_TOKENS_MISSING",
-            "detail": "Contract Snapshot missing 'forbidden_tokens' field",
+            "detail": "Contract Snapshot 'forbidden_tokens' field is missing or still 'pending'",
         })
 
-    # Detect common drift: evidence paths missing or vague
     evidence_fields = [k for k in contract if "evidence" in k.lower() or "path" in k.lower()]
     for field in evidence_fields:
         val = contract[field]
@@ -321,111 +462,133 @@ def check_s2_contract_lock(contract_path: Path) -> list[dict]:
                 "code": "EVIDENCE_VAGUE",
                 "detail": f"Contract field '{field}' has vague evidence: '{val}'",
             })
+    return failures, []
 
-    return failures
 
-
-def check_s3_task_candidates(ledger_path: Path) -> list[dict]:
-    """S3 checks: task candidate completeness and granularity."""
-    failures = []
-    ledger_stats = count_ledger_tasks(ledger_path)
-
-    if ledger_stats["total_mvp_tasks"] == 0:
+def ledger_structural_failures(parsed: dict, ledger_path: Path) -> list[dict]:
+    failures: list[dict] = []
+    if not parsed["file_exists"] or not parsed["header_found"]:
+        failures.append({
+            "code": "LEDGER_EMPTY",
+            "detail": f"Subtask Planning Ledger not found or has no `Task ID` table header: {ledger_path}",
+        })
+        return failures
+    if not parsed["status_column_found"]:
+        failures.append({
+            "code": "LEDGER_STATUS_COLUMN_MISSING",
+            "detail": "Ledger table has no `规划状态` / `Planning Status` column; statuses cannot be verified",
+        })
+    for detail in parsed["malformed"]:
+        failures.append({"code": "LEDGER_ROW_MALFORMED", "detail": detail})
+    if not parsed["rows"] and not parsed["malformed"]:
         failures.append({
             "code": "LEDGER_EMPTY",
             "detail": "Subtask Planning Ledger has zero task rows; no MVP task candidates identified",
         })
-        return failures
-
-    # Check for P0P1_ONLY_PLAN: all tasks are P0/P1 and none P2/P3
-    # This is a soft check (flag, not block)
-    if ledger_stats["candidate"] > 0 and ledger_stats["non_terminal"] > 0:
-        failures.append({
-            "code": "NON_TERMINAL_CANDIDATES",
-            "detail": (
-                f"{ledger_stats['non_terminal']}/{ledger_stats['total_mvp_tasks']} "
-                f"tasks still in CANDIDATE/DRAFTED/other non-terminal state"
-            ),
-            "breakdown": {
-                "candidate": ledger_stats["candidate"],
-                "drafted": ledger_stats["drafted"],
-                "other": ledger_stats["other"],
-            },
-        })
-
     return failures
 
 
-def check_s4_batch_planning(ledger_path: Path) -> list[dict]:
-    """S4 checks: batch completeness and progress."""
-    failures = []
-    ledger_stats = count_ledger_tasks(ledger_path)
+def check_enter_s4(ledger_path: Path) -> tuple[list[dict], list[dict]]:
+    """Entering (or re-entering) S4 validates S3 outputs: ledger candidates.
 
-    if ledger_stats["total_mvp_tasks"] == 0:
-        return failures
+    CANDIDATE / DRAFTED statuses are LEGAL here — batching and PRD freezing is
+    S4's own job. Remaining non-terminal tasks produce a non-blocking CONTINUE
+    signal, not a failure.
+    """
+    parsed = parse_ledger(ledger_path)
+    failures = ledger_structural_failures(parsed, ledger_path)
+    continues: list[dict] = []
+    if not failures:
+        stats = ledger_stats(parsed)
+        if stats["non_terminal"] > 0:
+            continues.append({
+                "code": "BATCH_INCOMPLETE",
+                "detail": (
+                    f"{stats['terminal']}/{stats['total_mvp_tasks']} tasks terminal "
+                    f"(READY_TO_CONFIRM + BLOCKED + OUT_OF_SCOPE); "
+                    f"{stats['non_terminal']} remain — keep planning the next batch"
+                ),
+            })
+    return failures, continues
 
-    terminal = ledger_stats["ready_to_confirm"] + ledger_stats["blocked"] + ledger_stats["out_of_scope"]
-    if terminal < ledger_stats["total_mvp_tasks"]:
+
+def check_enter_s5(ledger_path: Path) -> tuple[list[dict], list[dict]]:
+    """Entering S5 validates S4 outputs: every task terminal and batched."""
+    parsed = parse_ledger(ledger_path)
+    failures = ledger_structural_failures(parsed, ledger_path)
+    if failures:
+        return failures, []
+
+    stats = ledger_stats(parsed)
+    if stats["non_terminal"] > 0:
+        non_terminal_ids = [r["task_id"] for r in parsed["rows"]
+                            if r["status"] not in TERMINAL_PLANNING_STATUSES]
         failures.append({
             "code": "BATCH_INCOMPLETE",
             "detail": (
-                f"{terminal}/{ledger_stats['total_mvp_tasks']} tasks terminal "
-                f"(READY_TO_CONFIRM + BLOCKED + OUT_OF_SCOPE). "
-                f"{ledger_stats['total_mvp_tasks'] - terminal} non-terminal tasks remain."
+                f"{stats['terminal']}/{stats['total_mvp_tasks']} tasks terminal; "
+                f"non-terminal: {', '.join(non_terminal_ids[:10])}"
             ),
-            "terminal": terminal,
-            "total": ledger_stats["total_mvp_tasks"],
-            "breakdown": {
-                "ready_to_confirm": ledger_stats["ready_to_confirm"],
-                "blocked": ledger_stats["blocked"],
-                "out_of_scope": ledger_stats["out_of_scope"],
-                "non_terminal": ledger_stats["non_terminal"],
-            },
         })
-
-    return failures
-
-
-def check_s5_gate_readiness(ledger_path: Path) -> list[dict]:
-    """S5 checks: all tasks terminal before confirmation."""
-    failures = check_s4_batch_planning(ledger_path)
-    # Additional S5 checks: ensure no P0P1_ONLY_PLAN
-    if ledger_path.exists():
-        text = read_text(ledger_path).upper()
-        has_p0p1_only = bool(re.search(r"P0[^_]", text)) and not bool(re.search(r"P2[^_]", text))
-        if has_p0p1_only:
+    if parsed["batch_column_found"]:
+        unbatched = [r["task_id"] for r in parsed["rows"]
+                     if r["status"] not in {"BLOCKED", "OUT_OF_SCOPE"}
+                     and not re.match(r"^B\d+", r["batch"], re.IGNORECASE)]
+        if unbatched:
             failures.append({
-                "code": "P0P1_ONLY_PLAN",
-                "detail": "Ledger only shows P0/P1 tasks; P2/P3 MVP tasks may be unplanned",
+                "code": "UNBATCHED_TASK",
+                "detail": f"Tasks without a Bxx batch: {', '.join(unbatched[:10])}",
             })
-    return failures
+    return failures, []
+
+
+def check_enter_s6(ledger_path: Path, parent_prd: Path | None, sample_limit: int) -> tuple[list[dict], list[dict]]:
+    """Entering S6 validates S5 outputs: terminal ledger + clean parent PRD draft."""
+    failures, continues = check_enter_s5(ledger_path)
+
+    if parent_prd is None:
+        failures.append({
+            "code": "PARENT_PRD_DRAFT_MISSING",
+            "detail": "Pass --parent-prd with the parent PRD draft when entering S6",
+        })
+    elif not parent_prd.exists():
+        failures.append({
+            "code": "PARENT_PRD_DRAFT_MISSING",
+            "detail": f"Parent PRD draft not found: {parent_prd}",
+        })
+    else:
+        text = read_text(parent_prd)
+        ph_hits, ph_examples, angle_hits, angle_examples = scan_placeholders(text, sample_limit)
+        if ph_hits:
+            failures.append({
+                "code": "PLACEHOLDER_HIT",
+                "detail": f"{ph_hits} placeholder(s) in parent PRD draft",
+                "examples": ph_examples,
+            })
+        if angle_hits:
+            failures.append({
+                "code": "ANGLE_PLACEHOLDER_HIT",
+                "detail": f"{angle_hits} angle-bracket placeholder(s) in parent PRD draft",
+                "examples": angle_examples,
+            })
+    return failures, continues
 
 
 # ---------------------------------------------------------------------------
 #  Main
 # ---------------------------------------------------------------------------
 
-# Phase-specific check dispatch
-PHASE_CHECKS = {
-    "S1_REQUIREMENT_LEDGER": check_s1_requirement_ledger,
-    "S2_CONTRACT_LOCK": check_s2_contract_lock,
-    "S3_FULL_MVP_TASK_CANDIDATES": check_s3_task_candidates,
-    "S4_PROGRESSIVE_BATCH_PLANNING": check_s4_batch_planning,
-    "S5_FULL_MVP_PLANNING_GATE": check_s5_gate_readiness,
-}
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--phase", required=True,
         choices=VALID_STATES,
-        help="The phase being entered (the desired next state)",
+        help="The phase being ENTERED (the gate validates the previous phase's outputs)",
     )
     parser.add_argument(
         "--state-file",
-        default=".trellis/planning/planning-state.yaml",
-        help="Path to planning state file (written by model at each phase boundary)",
+        default=".trellis/planning/planning-state.json",
+        help="Path to planning state file (maintained by this gate)",
     )
     parser.add_argument(
         "--matrix",
@@ -439,17 +602,17 @@ def main() -> int:
     )
     parser.add_argument(
         "--ledger",
-        default=".trellis/planning/subtask-ledger.yaml",
-        help="Path to Subtask Planning Ledger",
+        default=".trellis/planning/subtask-ledger.md",
+        help="Path to Subtask Planning Ledger (Markdown table)",
     )
     parser.add_argument(
         "--contract",
         default=".trellis/planning/contract-snapshot.yaml",
-        help="Path to Contract Snapshot",
+        help="Path to Contract Snapshot (flat key: value YAML)",
     )
     parser.add_argument(
         "--parent-prd",
-        help="Path to parent prd.md (for placeholder scan)",
+        help="Path to parent prd.md draft (required when entering S6)",
     )
     parser.add_argument(
         "--sample-limit", type=int, default=10,
@@ -457,140 +620,87 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    # -----------------------------------------------------------------------
-    # 1. Load prior state
-    # -----------------------------------------------------------------------
+    # 1. Load prior state and check the transition.
     state_file = Path(args.state_file).resolve()
     prior_state = load_planning_state(state_file)
     prev_phase = prior_state.get("current_phase") if prior_state else None
 
-    # -----------------------------------------------------------------------
-    # 2. State machine transition check
-    # -----------------------------------------------------------------------
     transition_ok, transition_msg = allowed_transition(prev_phase, args.phase)
-    transition_blocking = not transition_ok
 
-    # -----------------------------------------------------------------------
-    # 3. Phase-specific checks
-    # -----------------------------------------------------------------------
-    phase_failures: list[dict] = []
-    checker = PHASE_CHECKS.get(args.phase)
-    if checker:
-        checker_kwargs = {}
-        if args.phase == "S1_REQUIREMENT_LEDGER":
-            checker_kwargs = {
-                "matrix_path": Path(args.matrix),
-                "mvp_matrix_path": Path(args.mvp_matrix),
-            }
-        elif args.phase == "S2_CONTRACT_LOCK":
-            checker_kwargs = {"contract_path": Path(args.contract)}
-        elif args.phase in ("S3_FULL_MVP_TASK_CANDIDATES",):
-            checker_kwargs = {"ledger_path": Path(args.ledger)}
-        elif args.phase in ("S4_PROGRESSIVE_BATCH_PLANNING", "S5_FULL_MVP_PLANNING_GATE"):
-            checker_kwargs = {"ledger_path": Path(args.ledger)}
-        phase_failures = checker(**checker_kwargs)
+    # 2. Phase-entry checks.
+    failures: list[dict] = []
+    continues: list[dict] = []
+    if args.phase == "S2_CONTRACT_LOCK":
+        failures, continues = check_enter_s2(Path(args.matrix), Path(args.mvp_matrix))
+    elif args.phase == "S3_FULL_MVP_TASK_CANDIDATES":
+        failures, continues = check_enter_s3(Path(args.contract))
+    elif args.phase == "S4_PROGRESSIVE_BATCH_PLANNING":
+        failures, continues = check_enter_s4(Path(args.ledger))
+    elif args.phase == "S5_FULL_MVP_PLANNING_GATE":
+        failures, continues = check_enter_s5(Path(args.ledger))
+    elif args.phase == "S6_USER_CONFIRMATION":
+        failures, continues = check_enter_s6(
+            Path(args.ledger),
+            Path(args.parent_prd) if args.parent_prd else None,
+            args.sample_limit,
+        )
 
-    # -----------------------------------------------------------------------
-    # 4. Parent PRD placeholder scan (if provided)
-    # -----------------------------------------------------------------------
-    placeholder_hits = 0
-    placeholder_examples: list[str] = []
-    angle_hits = 0
-    angle_examples: list[str] = []
+    if not transition_ok:
+        failures.insert(0, {"code": "ILLEGAL_STATE_TRANSITION", "detail": transition_msg})
 
-    if args.parent_prd:
-        prd_path = Path(args.parent_prd)
-        if prd_path.exists():
-            text = read_text(prd_path)
-            placeholder_hits, placeholder_examples = check_placeholder_in_text(text, args.sample_limit)
-            angle_hits, angle_examples = check_angle_placeholder(text, args.sample_limit)
+    # 3. Result: FAIL > CONTINUE > PASS.
+    if failures:
+        gate_result = "FAIL"
+    elif continues:
+        gate_result = "CONTINUE"
+    else:
+        gate_result = "PASS"
 
-    # -----------------------------------------------------------------------
-    # 5. Build result
-    # -----------------------------------------------------------------------
-    failure_codes_map = {}
-    if transition_blocking:
-        failure_codes_map["ILLEGAL_STATE_TRANSITION"] = transition_msg
+    # Deduplicate failure codes while preserving first-seen order; the full
+    # per-row detail stays in `failures` (e.g. many LEDGER_ROW_MALFORMED rows
+    # collapse to one code but keep every line reference).
+    dedup_failure_codes = list(dict.fromkeys(f["code"] for f in failures))
 
-    code_to_detail = {
-        "MATRIX_FILE_MISSING": "Requirement matrix files missing",
-        "FULL_REQUIREMENT_MATRIX_MISSING": "Full Requirement Matrix not found",
-        "MATRIX_EMPTY": "Full Requirement Matrix empty",
-        "MVP_COVERAGE_MATRIX_MISSING": "MVP Coverage Matrix not found",
-        "COVERAGE_COUNT_MISMATCH": "Coverage count mismatch",
-        "CONTRACT_SNAPSHOT_MISSING": "Contract Snapshot missing",
-        "FORBIDDEN_TOKENS_MISSING": "Forbidden tokens not defined",
-        "EVIDENCE_VAGUE": "Contract evidence vague or unknown",
-        "LEDGER_EMPTY": "Subtask Planning Ledger empty",
-        "NON_TERMINAL_CANDIDATES": "Tasks still in non-terminal state",
-        "BATCH_INCOMPLETE": "Batch planning incomplete",
-        "P0P1_ONLY_PLAN": "Only P0/P1 tasks planned",
-    }
-
-    for f in phase_failures:
-        failure_codes_map[f["code"]] = f["detail"]
-
-    if placeholder_hits > 0:
-        failure_codes_map["PLACEHOLDER_HIT"] = f"{placeholder_hits} placeholder(s) in parent PRD"
-    if angle_hits > 0:
-        failure_codes_map["ANGLE_PLACEHOLDER_HIT"] = f"{angle_hits} angle-bracket placeholder(s) in parent PRD"
-
-    # -----------------------------------------------------------------------
-    # 6. Compute final PASS/FAIL
-    # -----------------------------------------------------------------------
-    is_blocking = transition_blocking
-    is_fail = len(failure_codes_map) > 0
-    final_result = "FAIL" if is_fail else "PASS"
-
-    output = {
-        "gate_result": final_result,
-        "current_phase": args.phase,
+    output: dict = {
+        "gate_result": gate_result,
+        "entered_phase": args.phase if gate_result != "FAIL" else prev_phase,
+        "requested_phase": args.phase,
         "previous_phase": prev_phase,
-        "transition_allowed": not transition_blocking,
         "transition_message": transition_msg,
-        "failure_codes": list(failure_codes_map.keys()),
-        "failure_details": failure_codes_map,
-        "phase_failures": phase_failures,
-        "stats": {
-            "placeholder_hits": placeholder_hits,
-            "angle_placeholder_hits": angle_hits,
-        },
+        "failure_codes": dedup_failure_codes,
+        "failures": failures,
+        "continue_codes": [c["code"] for c in continues],
+        "continues": continues,
         "phase_specific": {},
     }
 
-    # Add phase-specific stats
-    if args.phase == "S1_REQUIREMENT_LEDGER":
-        mvp_counts = extract_coverage_status_counts(Path(args.mvp_matrix))
-        req_count = count_matrix_rows(Path(args.matrix))
-        output["phase_specific"]["req_count"] = req_count
-        output["phase_specific"]["mvp_coverage_counts"] = mvp_counts
-    elif args.phase in ("S3_FULL_MVP_TASK_CANDIDATES", "S4_PROGRESSIVE_BATCH_PLANNING", "S5_FULL_MVP_PLANNING_GATE"):
-        ledger_stats = count_ledger_tasks(Path(args.ledger))
-        output["phase_specific"]["ledger_stats"] = ledger_stats
+    if args.phase == "S2_CONTRACT_LOCK":
+        counts, _ = extract_coverage_status_counts(Path(args.mvp_matrix))
+        output["phase_specific"]["req_count"] = count_matrix_rows(Path(args.matrix))
+        output["phase_specific"]["mvp_coverage_counts"] = counts
+    elif args.phase in (
+        "S4_PROGRESSIVE_BATCH_PLANNING",
+        "S5_FULL_MVP_PLANNING_GATE",
+        "S6_USER_CONFIRMATION",
+    ):
+        output["phase_specific"]["ledger_stats"] = ledger_stats(parse_ledger(Path(args.ledger)))
 
-    # -----------------------------------------------------------------------
-    # 7. Persist the new state
-    # -----------------------------------------------------------------------
-    new_state = {
-        "current_phase": args.phase,
-        "last_gate_result": final_result,
-        "last_gate_failure_codes": list(failure_codes_map.keys()),
-        "last_gate_timestamp": "",  # Model should fill actual time
-    }
-    if prior_state:
-        # Preserve prior metadata
-        for k in ("full_requirement_count", "contract_snapshot", "source_docs"):
-            if k in prior_state:
-                new_state[k] = prior_state[k]
+    # 4. Persist state. The phase only advances on PASS/CONTINUE; on FAIL the
+    #    recorded phase stays where it was so the model cannot skip ahead.
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    new_state = dict(prior_state or {})
+    new_state.update({
+        "current_phase": args.phase if gate_result != "FAIL" else (prev_phase or "S0_DISCOVER_CONTEXT"),
+        "last_gate_requested_phase": args.phase,
+        "last_gate_result": gate_result,
+        "last_gate_failure_codes": dedup_failure_codes,
+        "last_gate_timestamp": now,
+    })
     save_planning_state(state_file, new_state)
+    output["state_file"] = str(state_file)
 
-    # -----------------------------------------------------------------------
-    # 8. Print
-    # -----------------------------------------------------------------------
     print(json.dumps(output, ensure_ascii=False, indent=2))
-
-    # Return 1 on fail or blocking transition
-    return 1 if is_fail or is_blocking else 0
+    return 1 if gate_result == "FAIL" else 0
 
 
 if __name__ == "__main__":

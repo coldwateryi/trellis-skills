@@ -128,11 +128,7 @@ T0 需求追踪
 创建任务后必须通过本节检查，`FAIL` 时不得声明任务树可执行。检查结果必须来自 `scripts/trellis_zero_gate.py` 或等价机械扫描，不得由模型手填。
 
 ```bash
-python <skill-dir>/scripts/trellis_zero_gate.py \
-  --tasks .trellis/tasks \
-  --parent-task-json <parent-task-dir>/task.json \
-  --parent-prd <parent-task-dir>/prd.md \
-  --jsonl-mode <required|optional|inline>
+python <skill-dir>/scripts/trellis_zero_gate.py --tasks .trellis/tasks --parent-task-json <parent-task-dir>/task.json --parent-prd <parent-task-dir>/prd.md --jsonl-mode <required|optional|inline>
 ```
 
 | 检查项 | 结果 | 说明 |

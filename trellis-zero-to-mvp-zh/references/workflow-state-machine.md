@@ -28,6 +28,20 @@
 - `S9` 未 PASS 前不得汇报任务树可执行。
 - `S10` 只有在完整规划和 Artifact Gate 均 PASS 后才能建议开发第一个子任务。
 
+## 阶段 Gate 命令映射
+
+`trellis_planning_gate.py` 的 `--phase` 一律填**即将进入的阶段**，Gate 机械验证上一阶段的产物；结果为 `FAIL` 时记录的阶段不前进。
+
+| 完成的阶段 | 运行 `--phase` | 机械验证内容 | 允许进入的结果 |
+| --- | --- | --- | --- |
+| S0 | `S1_REQUIREMENT_LEDGER` | 状态机转换 | PASS |
+| S1 | `S2_CONTRACT_LOCK` | 两张需求矩阵存在性与覆盖计数一致性 | PASS |
+| S2 | `S3_FULL_MVP_TASK_CANDIDATES` | Contract Snapshot（profile、forbidden_tokens、证据） | PASS |
+| S3 | `S4_PROGRESSIVE_BATCH_PLANNING` | 账本表头、状态列、行合法性（`CANDIDATE` 合法） | PASS / CONTINUE |
+| S4 每批 | `S4_PROGRESSIVE_BATCH_PLANNING`（重入） | 批次进度（`CONTINUE` = 继续下一批） | PASS / CONTINUE |
+| S4 全部批次 | `S5_FULL_MVP_PLANNING_GATE` | 全部子任务终态且已分配 Bxx 批次 | PASS |
+| S5 | `S6_USER_CONFIRMATION` | 终态账本 + 父 PRD 草案无占位符 | PASS |
+
 ## Subtask Planning Ledger 状态
 
 | 状态 | 含义 | 是否终态 |
