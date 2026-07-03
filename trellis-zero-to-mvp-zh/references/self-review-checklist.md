@@ -46,7 +46,7 @@
 ### 0.0 Project Contract Lock
 - [S2] [manual] [ ] 已读取用户要求、README、模块 README、AGENTS.md、`.trellis/spec/` 和现有代码结构中的本地约定
 - [S2] [manual] [ ] 已选择 Project Contract Profile，并说明选择证据与拒绝其他 profile 的原因
-- [S2] [auto] [ ] 已输出 Project Contract Lock；所选 profile 的适用字段都有 adopted value 和证据路径（`trellis_planning_gate.py --phase S2_CONTRACT_LOCK` 可验证）
+- [S2] [auto] [ ] 已输出 Project Contract Lock；所选 profile 的适用字段都有 adopted value 和证据路径（`trellis_planning_gate.py --phase S3_FULL_MVP_TASK_CANDIDATES --contract` 可验证）
 - [S2] [manual] [ ] 不适用字段写 `not-applicable`，没有把 RuoYi/Java 字段套到 CLI、SDK、前端、Python 服务或自定义项目
 - [S2] [manual] [ ] 如 README/spec/现有代码之间冲突，已输出 `CONTRACT_CONFLICT` 表
 - [S2] [auto] [ ] 存在 `CONTRACT_CONFLICT` 时，已阻塞用户确认，没有继续创建任务
@@ -77,7 +77,7 @@
 - [S2-S3] [manual] [ ] 每个子任务都有”任务影响面矩阵”
 - [S2-S3] [manual] [ ] 任一影响面为”是”时，`design.md` 包含对应设计章节，`implement.md` 包含对应实现计划章节
 - [S2-S3] [manual] [ ] RuoYi/Vue CRUD 或 fullstack 任务没有无理由把数据库、API、UI、权限、查询、校验、测试等常见影响面全部标为”否”
-- [S2-S3] [auto] [ ] 高复杂度任务缺 design.md/implement.md 时，`trellis_planning_gate.py` 应检测到 `DESIGN_SURFACE_MISSING`
+- [S2-S3] [auto] [ ] 高复杂度任务缺 design.md/implement.md 时，`trellis_zero_gate.py` 应检测到 `DESIGN_SURFACE_MISSING`（S9 Artifact Gate）
 
 ### 0.4 已有部分实现回填（[S1] 需求阶段专用）
 - [S1] [auto] [ ] 如果仓库不是空项目，已输出 Existing Implementation Baseline（已有实现基线）
@@ -154,7 +154,8 @@
 - [S3] [manual] [ ] 每个子任务可以由单个开发者独立完成
 - [S3] [manual] [ ] 任务合并/拆分记录完整，任务数量变化有明确理由
 - [S3] [manual] [ ] MVP 任务树和完整平台范围的差异已显式说明
-- [S3] [auto] [ ] Small Model Mode 下，每个子任务只覆盖一个实体 CRUD、一个接口组、一个状态流转、一个前端页面或一个后端聚合查询
+- [S3] [auto] [ ] Small Model Mode 下，每个子任务只覆盖一个实体 CRUD、一个接口组、一个状态流转、一个前端页面、一个后端聚合查询或一个脚手架/基建交付
+- [S3] [auto] [ ] 任务动作为 gap-task 或承载 MERGED 横切约束的子任务没有套用实体 CRUD 模板（无虚构实体、表、CRUD 接口、页面、权限；违反 = GAP_TASK_CRUD_TEMPLATE_HIT）
 - [S3] [auto] [ ] Small Model Mode 下，没有子任务同时包含两个以上主实体、两套 CRUD、CRUD+状态机+报表、后端流程+小程序页面、地图/GIS+多表聚合+高级分析
 - [S3] [manual] [ ] 模型没有用”强耦合””同一流程””拆分会增加依赖”为理由自行豁免超大任务；如保留合并，已有用户明确确认记录
 - [S3] [auto] [ ] Small Model Mode 下，单批创建任务数和完整 PRD 数未超过技能上限；超过时已分批

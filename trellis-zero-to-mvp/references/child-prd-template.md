@@ -11,7 +11,8 @@ This PRD is filled during planning and may be implemented by a capability-limite
 - Every reasoning decision (naming, paths, API/command/route, schema, state branch, external config) must be pinned during planning; PRD pins behavior contract, `design.md` / `implement.md` pin technical placement.
 - Child tasks must reference the parent Project Contract Lock. Do not invent names, paths, APIs, commands, packages/modules, routes, tables, or permission models.
 - Copy relevant Contract Snapshot adopted values and forbidden tokens. PRD, `design.md`, `implement.md`, and JSONL must not hit forbidden tokens.
-- In Small Model Mode, one child task covers only one primary entity CRUD, one endpoint group, one state transition, one frontend page, or one backend aggregate query. Split otherwise.
+- In Small Model Mode, one child task covers only one primary entity CRUD, one endpoint group, one state transition, one frontend page, one backend aggregate query, or one scaffolding/infrastructure deliverable (module skeleton, build and dependency wiring, menu directory / dictionary / config initialization; no business entity CRUD). Split otherwise.
+- A gap-task or MERGED-carrying task must not be filled with an entity CRUD template: never invent an entity, table, CRUD endpoints, CRUD page, or CRUD permissions absent from the source requirements; set the primary-entity anchor to not-applicable and granularity to "one scaffolding/infrastructure deliverable". If a new entity is truly needed, register it in the requirement matrix first (Gate: `GAP_TASK_CRUD_TEMPLATE_HIT`).
 - Every child task must fill the `Task Impact Matrix`. If any surface is `yes`, `design.md` must contain the matching design section and `implement.md` must contain the matching implementation-plan section. Section names come from `design-surface-template.md`.
 - External config and third-party keys must be fixed config names, existing baseline evidence, `BLOCKED`, or `OUT_OF_SCOPE`. Do not leave `YOUR_KEY`, `API_KEY_HERE`, or "to be provided" placeholders.
 - If something cannot be pinned during planning, put it in `Out of Scope` or split it into a separate task. Do not leave it for the execution model to decide.
@@ -56,7 +57,7 @@ Use concrete values. Keep these consistent with Project Contract Reference, acce
 | --- | --- |
 | Project Contract Profile | <selected profile> |
 | Business / Capability Domain | <e.g. site / cli-task-create / workflow-template / auth-page> |
-| Primary Object / Entity / Interface | <specific name or not-applicable> |
+| Primary Object / Entity / Interface | <specific name or not-applicable; a gap-task/MERGED-carrying or scaffolding task must use not-applicable unless the source requirements define the entity> |
 | User-Visible Entry | <page path / CLI command / API endpoint / SDK function / workflow section> |
 | Data or State Object | <table / schema / config key / state block / not-applicable> |
 | Code Landing Summary | <module, package, workspace, template, or not-applicable> |
@@ -67,11 +68,12 @@ Use concrete values. Keep these consistent with Project Contract Reference, acce
 
 | Check | Result |
 | --- | --- |
-| Task granularity | <one entity CRUD / endpoint group / state transition / frontend page / backend aggregate query> |
+| Task granularity | <one entity CRUD / endpoint group / state transition / frontend page / backend aggregate query / scaffolding-infrastructure deliverable> |
 | Primary object count | <n, usually 1 in Small Model Mode> |
 | Independent capability count | <n, usually 1 in Small Model Mode> |
 | Includes high-complexity combination | <yes/no; if yes, explain why not split> |
 | Needs split | <no/yes; if a forbidden combination is present, write yes unless the user explicitly approved the merge and it is recorded in dependencies/risks> |
+| gap-task/MERGED invented entity CRUD | <no; if the task action is gap-task or the task carries a MERGED constraint and this is yes, GAP_TASK_CRUD_TEMPLATE_HIT fires and the PRD must be rewritten as a scaffolding/infrastructure deliverable> |
 
 ## Gap Source
 

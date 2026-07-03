@@ -41,7 +41,8 @@
 - [ ] Trellis task 依赖和已有基线依赖已分开表达。
 - [ ] 已区分规划期逻辑标识（如 `T01`、`REQ-001`、`<child-slug>`）和 Trellis 真实任务目录（`task.py create` 输出的 `.trellis/tasks/<MM-DD-slug>/`）。
 - [ ] 每个子任务已标注复杂度（低/中/高），高复杂度任务已拆碎或在 PRD 里把每步定死。
-- [ ] Small Model Mode 下，每个子任务只覆盖一个实体 CRUD、一个接口组、一个状态流转、一个前端页面或一个后端聚合查询。
+- [ ] Small Model Mode 下，每个子任务只覆盖一个实体 CRUD、一个接口组、一个状态流转、一个前端页面、一个后端聚合查询或一个脚手架/基建交付。
+- [ ] 任务动作为 gap-task 或承载 MERGED 横切约束的子任务没有套用实体 CRUD 模板（无虚构实体、表、CRUD 接口、页面、权限）。
 - [ ] Small Model Mode 下，没有子任务同时包含两个以上主实体、两套 CRUD、CRUD+状态机+报表、后端流程+小程序页面、地图/GIS+多表聚合+高级分析。
 - [ ] Small Model Mode 下，没有用“强耦合”“同一流程”“拆分会增加依赖”为理由自行豁免超大任务；如保留合并，已有用户明确确认记录。
 - [ ] Small Model Mode 下，单批最多创建 8 个可执行子任务，单批最多完整写入 5 个高质量 PRD；超出时已排完整批次，不只排 P0/P1。
@@ -131,7 +132,8 @@ rg -n '<forbidden-token-regex>' .trellis/tasks/*/*.{md,jsonl}
 - [ ] 抽查每个 `design.md` / `implement.md`，标题、语义锚点、文件计划、路由/API/命令/表名/状态对象与对应 `prd.md` 一致，没有串用其他任务内容。
 - [ ] 运行 Project Contract Check：命名、路径、API、命令、包/模块、路由、表名和权限模型均与父任务 Project Contract Lock 一致。
 - [ ] 运行 Design Surface Check：PRD 影响面矩阵声明为“是”的设计面，在 `design.md` 和 `implement.md` 中均有对应章节。
-- [ ] 运行 Small Model Grain Check：新任务仍满足一个实体/接口/状态流转/页面/聚合查询；不满足则拆分或阻塞。
+- [ ] 运行 Small Model Grain Check：新任务仍满足一个实体/接口/状态流转/页面/聚合查询/脚手架基建；不满足则拆分或阻塞。
+- [ ] 运行 Gap Task CRUD Check：任务动作为 gap-task 或承载 MERGED 横切约束的任务没有虚构实体 CRUD 模板；命中则记 GAP_TASK_CRUD_TEMPLATE_HIT 并整改为脚手架/基建交付。
 - [ ] 运行外部配置扫描，结果为空或已标 `FIXED`、`BASELINE`、`BLOCKED`、`OUT_OF_SCOPE`：
 
 ```bash
@@ -142,11 +144,7 @@ rg -n 'YOUR_KEY|API_KEY_HERE|待用户提供|待配置|待申请' .trellis/tasks
 - [ ] 运行确定性 Gate 脚本，并以脚本 JSON 作为 Artifact Gate 单一证据来源：
 
 ```bash
-python <skill-dir>/scripts/trellis_zero_gate.py \
-  --tasks .trellis/tasks \
-  --parent-task-json <parent-task-dir>/task.json \
-  --parent-prd <parent-task-dir>/prd.md \
-  --jsonl-mode <required|optional|inline>
+python <skill-dir>/scripts/trellis_zero_gate.py --tasks .trellis/tasks --parent-task-json <parent-task-dir>/task.json --parent-prd <parent-task-dir>/prd.md --jsonl-mode <required|optional|inline>
 ```
 
 - [ ] 如 Contract Snapshot 定义 forbidden tokens，已追加 `--forbidden-token` 或 `--forbidden-regex`。

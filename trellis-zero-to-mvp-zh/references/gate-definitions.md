@@ -4,17 +4,71 @@
 
 ## 失败码
 
+失败码按阶段分组。**小模型只需读"通用/状态机"组和当前阶段对应的组**，进入新阶段时再读该阶段的组；设计面组只在起草 design.md/implement.md 或修复 Artifact Gate 时查阅。
+
+### 通用 / 状态机失败码（任意阶段）
+
+| 失败码 | 含义 | 处理 |
+| --- | --- | --- |
+| `ILLEGAL_STATE_TRANSITION` | 试图跳过阶段（状态机只允许 +0 重入、+1 前进或显式 Drift Reset 回退） | 回到上一个合法阶段，逐阶段推进 |
+| `STATE_DRIFT` | Stage State Packet 与矩阵、账本或真实目录不一致 | Drift Reset，重建状态后继续 |
+| `MECHANICAL_GATE_MISSING` | Gate 结果没有命令/脚本输出证据，或由模型手填 | 运行机械扫描并用真实结果覆盖 |
+| `DECLARED_GATE_MISMATCH` | 父 PRD 声明的 Gate 数值与机械扫描结果不一致 | 以机械扫描为准修正产物和 PRD |
+| `PLACEHOLDER_HIT` | 产物中有模板占位或未决表达 | 替换成具体值 |
+| `ANGLE_PLACEHOLDER_HIT` | 产物含通用角括号占位符（正文中的 ASCII 角括号或任意位置的中文角括号） | 替换为契约中的具体名称 |
+| `DEVELOPMENT_NOT_READY` | 不满足开发建议门槛 | 不建议开发，输出下一步 |
+
+### S1 需求账本失败码（`--phase S2_CONTRACT_LOCK` 机械检查）
+
 | 失败码 | 含义 | 处理 |
 | --- | --- | --- |
 | `MATRIX_INCOMPLETE` | Full Requirement Matrix 未覆盖源需求全部可验收功能点 | 继续抽取需求 |
+| `FULL_REQUIREMENT_MATRIX_MISSING` | 找不到 Full Requirement Matrix 文件 | 先运行 `trellis_planning_init.py`，再补齐矩阵 |
+| `MVP_COVERAGE_MATRIX_MISSING` | 找不到 MVP Coverage Matrix 文件 | 先运行 `trellis_planning_init.py`，再补齐矩阵 |
+| `MATRIX_EMPTY` | Full Requirement Matrix 没有任何 REQ- 行 | 完成源需求抽取后再进入 S2 |
+| `COVERAGE_COUNT_MISMATCH` | 覆盖统计与矩阵机械统计不一致 | 重新统计并修正父 PRD |
+| `COVERAGE_STATUS_INVALID` | MVP Coverage Matrix 某 REQ 行的覆盖状态不在五类之内 | 修正为 TASK/MERGED/BASELINE/OUT_OF_SCOPE/BLOCKED |
+
+### S2 契约失败码（`--phase S3_FULL_MVP_TASK_CANDIDATES` 机械检查）
+
+| 失败码 | 含义 | 处理 |
+| --- | --- | --- |
 | `CONTRACT_CONFLICT` | README/spec/现有代码契约冲突未裁决 | 阻塞并请用户确认采用方案 |
 | `CONTRACT_SNAPSHOT_MISSING` | 缺少 Contract Snapshot 或 forbidden_tokens | 补齐契约快照 |
+| `CONTRACT_PROFILE_MISSING` | Contract Snapshot 缺少 `profile` 字段 | 按 project-contract-profiles.md 选择画像或 custom |
+| `FORBIDDEN_TOKENS_MISSING` | Contract Snapshot 缺少 `forbidden_tokens` 字段 | 补齐禁止令牌列表 |
+| `EVIDENCE_VAGUE` | 契约字段证据为 unknown/TBD/待定/空 | 用真实文件路径或命令输出替换 |
+| `CONTRACT_TOKEN_HIT` | forbidden token 命中 | 按 Contract Snapshot 修正 |
+
+### S3-S5 任务与批次失败码（`--phase S4/S5/S6` 机械检查）
+
+| 失败码 | 含义 | 处理 |
+| --- | --- | --- |
+| `LEDGER_EMPTY` | Subtask Planning Ledger 缺失、无 Task ID 表头或没有任务行 | 先运行 `trellis_planning_init.py`，再补齐账本行 |
+| `LEDGER_STATUS_COLUMN_MISSING` | 账本表格没有"规划状态"列 | 使用骨架文件的标准表头 |
+| `LEDGER_ROW_MALFORMED` | 账本某行列数与表头不符或规划状态非法（畸形行不会被静默丢弃） | 修正该行的列数或状态值 |
 | `UNASSIGNED_MVP_REQ` | MVP `TASK` 需求没有目标子任务 | 补齐任务映射 |
 | `UNBATCHED_TASK` | 子任务没有批次 | 分配 B01/B02/... |
+| `BATCH_INCOMPLETE` | 仍有非终态 MVP 子任务。进入/重入 S4 时随 `CONTINUE` 输出（预期中间态，继续下一批）；进入 S5/S6 时为 `FAIL` | S4 继续规划下一批；S5/S6 先完成全部批次 |
 | `P0P1_ONLY_PLAN` | 只规划 P0/P1，但 MVP 仍有未完成规划的 `TASK` | 继续规划后续批次 |
 | `DEFERRED_PRD_WITHOUT_PLAN` | 后续批次没有 PRD 草案或产物需求 | 补齐规划草案 |
 | `SMALL_MODEL_GRAIN_FAIL` | 子任务违反 Small Model Mode 粒度 | 拆分任务或阻塞用户确认合并 |
+| `GAP_TASK_CRUD_TEMPLATE_HIT` | 任务动作为 gap-task 或承载 MERGED 横切约束/脚手架粒度的子任务被套用实体 CRUD 模板，虚构了源需求中不存在的实体、表、CRUD 接口、页面或权限 | 删除虚构实体产物，主实体锚点改为 not-applicable，粒度改为“一个脚手架/基建交付”；确需新实体时先回 S1 在需求矩阵登记 |
 | `ARTIFACT_MATRIX_INCOMPLETE` | 规划产物矩阵缺任务或缺原因 | 补齐矩阵 |
+| `PARENT_PRD_DRAFT_MISSING` | 进入 S6 时未提供或找不到父 PRD 草案 | 用 `--parent-prd` 指向真实草案文件 |
+
+### S8-S9 产物失败码（Artifact Gate）
+
+| 失败码 | 含义 | 处理 |
+| --- | --- | --- |
+| `MISSING_DECLARED_ARTIFACT` | 声明需要的产物未写入真实目录 | 写入产物或修正声明 |
+| `JSONL_SEED_HIT` | JSONL 仍包含 `_example` 种子行 | 填真实上下文或删除并说明不需要 |
+| `JSONL_MODE_MISMATCH` | JSONL 模式与 `.trellis/config.yaml` 或规划产物矩阵不一致 | 修正 `required/optional/inline` 模式后重跑 Gate |
+
+### 设计面失败码（S4 PRD 起草与 S9 Artifact Gate）
+
+| 失败码 | 含义 | 处理 |
+| --- | --- | --- |
 | `DESIGN_SURFACE_MISSING` | 子任务声明涉及某设计面，但缺少对应 `design.md` 或 `implement.md` 章节 | 补齐设计面章节或修正影响面矩阵 |
 | `DATABASE_SCHEMA_MISSING` | 涉及数据库/数据模型但缺表结构设计或迁移计划 | 补齐 Database Schema Design 与 Database Migration Plan |
 | `API_CONTRACT_MISSING` | 涉及 API 但缺请求/响应/错误/权限契约或实现计划 | 补齐 API Contract Design 与 API Implementation Plan |
@@ -47,16 +101,6 @@
 | `FRAMEWORK_CONVENTION_MISSING` | 涉及框架生成/目录/基类/注解但缺项目框架约定 | 补齐 Framework Convention Design |
 | `MANUAL_ACCEPTANCE_UNCLEAR` | 需要人工验收但缺前置条件、步骤、通过标准和证据 | 补齐 Manual Acceptance Design |
 | `OPS_DOC_CONTRACT_MISSING` | 涉及配置、部署、定时、外部系统但缺文档/运维交接 | 补齐 Documentation and Operations Handoff |
-| `MISSING_DECLARED_ARTIFACT` | 声明需要的产物未写入真实目录 | 写入产物或修正声明 |
-| `PLACEHOLDER_HIT` | 产物中有模板占位或未决表达 | 替换成具体值 |
-| `JSONL_SEED_HIT` | JSONL 仍包含 `_example` 种子行 | 填真实上下文或删除并说明不需要 |
-| `JSONL_MODE_MISMATCH` | JSONL 模式与 `.trellis/config.yaml` 或规划产物矩阵不一致 | 修正 `required/optional/inline` 模式后重跑 Gate |
-| `CONTRACT_TOKEN_HIT` | forbidden token 命中 | 按 Contract Snapshot 修正 |
-| `COVERAGE_COUNT_MISMATCH` | 覆盖统计与矩阵机械统计不一致 | 重新统计并修正父 PRD |
-| `MECHANICAL_GATE_MISSING` | Gate 结果没有命令/脚本输出证据，或由模型手填 | 运行机械扫描并用真实结果覆盖 |
-| `DECLARED_GATE_MISMATCH` | 父 PRD 声明的 Gate 数值与机械扫描结果不一致 | 以机械扫描为准修正产物和 PRD |
-| `STATE_DRIFT` | Stage State Packet 与矩阵、账本或真实目录不一致 | Drift Reset，重建状态后继续 |
-| `DEVELOPMENT_NOT_READY` | 不满足开发建议门槛 | 不建议开发，输出下一步 |
 
 ## Gate 输出格式
 
@@ -65,7 +109,7 @@
 ```yaml
 gate:
   name: <Gate Name>
-  result: PASS | FAIL
+  result: PASS | CONTINUE | FAIL
   failure_codes:
     - <code>
   evidence:
@@ -74,6 +118,8 @@ gate:
 ```
 
 Gate 的 `evidence` 不能只写自然语言判断。数量类、文件存在性、占位符、JSONL 种子、forbidden token 和 Artifact Gate 必须引用命令输出、脚本输出、矩阵行或真实文件路径。缺少机械证据时 Gate 自动为 `FAIL`，失败码为 `MECHANICAL_GATE_MISSING`。
+
+`CONTINUE` 只出现在进入/重入 S4 批次规划时：无阻断性失败，但仍有非终态子任务。它是预期中间态，处理方式是继续规划下一批，不是修复错误，也不得请求用户确认。
 
 ## Requirement Ledger Gate
 
@@ -133,6 +179,7 @@ PASS 条件：
 - 每个 Task ID 有任务影响面矩阵；任一影响面为“是”时，规划产物矩阵必须要求 `design.md` 与 `implement.md`，并列出对应章节。
 - 所有 MVP 子任务状态为 `READY_TO_CONFIRM`、`BLOCKED` 或 `OUT_OF_SCOPE`。
 - 不存在 `UNASSIGNED_MVP_REQ`、`UNBATCHED_TASK`、`P0P1_ONLY_PLAN`、`DEFERRED_PRD_WITHOUT_PLAN`。
+- 任务动作为 gap-task 或承载 MERGED 横切约束的子任务未套用实体 CRUD 模板，不存在 `GAP_TASK_CRUD_TEMPLATE_HIT`。
 - 规划产物矩阵覆盖 Subtask Planning Ledger 中所有当前 MVP `TASK` 子任务。
 - Stage State Packet 中的 `total_mvp_tasks`、`ready_to_confirm`、`blocked`、`out_of_scope`、`non_terminal` 与 Subtask Planning Ledger 机械统计一致。
 
@@ -221,11 +268,7 @@ FAIL 时不得写入产物。
 推荐命令：
 
 ```bash
-python <skill-dir>/scripts/trellis_zero_gate.py \
-  --tasks .trellis/tasks \
-  --parent-task-json <parent-task-dir>/task.json \
-  --parent-prd <parent-task-dir>/prd.md \
-  --jsonl-mode <required|optional|inline>
+python <skill-dir>/scripts/trellis_zero_gate.py --tasks .trellis/tasks --parent-task-json <parent-task-dir>/task.json --parent-prd <parent-task-dir>/prd.md --jsonl-mode <required|optional|inline>
 ```
 
 如 Contract Snapshot 定义 forbidden tokens，追加 `--forbidden-token '<token>'` 或 `--forbidden-regex '<regex>'`。若存在不能简化为 forbidden token 的项目契约冲突，追加 `--contract-mismatch-regex '<regex>'`。

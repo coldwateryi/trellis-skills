@@ -41,7 +41,8 @@ Use this after the user confirms the complete read-only plan.
 - [ ] Trellis task dependencies and existing baseline dependencies are separate.
 - [ ] Logical planning IDs such as `T01`, `REQ-001`, and `<child-slug>` are distinct from real Trellis task directories returned by `task.py create`.
 - [ ] Every child task has complexity; high-complexity tasks are split smaller or every step is pinned.
-- [ ] Small Model Mode: each child task covers only one entity CRUD, one endpoint group, one state transition, one frontend page, or one backend aggregate query.
+- [ ] Small Model Mode: each child task covers only one entity CRUD, one endpoint group, one state transition, one frontend page, one backend aggregate query, or one scaffolding/infrastructure deliverable.
+- [ ] No gap-task or MERGED-carrying child task is filled with an entity CRUD template (no invented entity, table, CRUD endpoints, page, or permissions).
 - [ ] Small Model Mode: no child task combines multiple primary entities, multiple CRUD sets, CRUD + state machine + report, backend flow + mini-app page, map/GIS + multi-table aggregation + advanced analytics.
 - [ ] Small Model Mode: no oversized task is exempted by model reasoning about coupling; retained merges have explicit user confirmation.
 - [ ] Small Model Mode: max 8 executable child tasks and max 5 full high-quality PRDs per batch; if exceeded, all batches are indexed, not only P0/P1.
@@ -131,7 +132,8 @@ rg -n '<forbidden-token-regex>' .trellis/tasks/*/*.{md,jsonl}
 - [ ] Spot-check every `design.md` / `implement.md`: title, semantic anchors, file plan, routes/APIs/commands/tables/state objects match the corresponding `prd.md` and do not copy another task.
 - [ ] Project Contract Check passes: names, paths, APIs, commands, packages/modules, routes, tables, and permission models match parent Project Contract Lock.
 - [ ] Design Surface Check passes: every PRD impact surface marked `yes` has matching sections in both `design.md` and `implement.md`.
-- [ ] Small Model Grain Check passes; if a new task violates one-entity/interface/state/page/query granularity, split or block.
+- [ ] Small Model Grain Check passes; if a new task violates one-entity/interface/state/page/query/scaffolding granularity, split or block.
+- [ ] Gap Task CRUD Check passes: no gap-task or MERGED-carrying task invented an entity CRUD template; on a hit, report GAP_TASK_CRUD_TEMPLATE_HIT and rewrite the task as a scaffolding/infrastructure deliverable.
 - [ ] External config scan is clean or values are `FIXED`, `BASELINE`, `BLOCKED`, or `OUT_OF_SCOPE`:
 
 ```bash
@@ -142,11 +144,7 @@ rg -n 'YOUR_KEY|API_KEY_HERE|to be provided|pending config|placeholder key' .tre
 - [ ] Run deterministic Gate script and use its JSON as the only Artifact Gate evidence:
 
 ```bash
-python <skill-dir>/scripts/trellis_zero_gate.py \
-  --tasks .trellis/tasks \
-  --parent-task-json <parent-task-dir>/task.json \
-  --parent-prd <parent-task-dir>/prd.md \
-  --jsonl-mode <required|optional|inline>
+python <skill-dir>/scripts/trellis_zero_gate.py --tasks .trellis/tasks --parent-task-json <parent-task-dir>/task.json --parent-prd <parent-task-dir>/prd.md --jsonl-mode <required|optional|inline>
 ```
 
 - [ ] Add `--forbidden-token` or `--forbidden-regex` if Contract Snapshot defines forbidden tokens.

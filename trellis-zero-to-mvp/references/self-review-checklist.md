@@ -46,7 +46,7 @@ Use this checklist to evaluate whether read-only planning is executable by small
 ### 0.0 Project Contract Lock ([S2] Contract Lock Phase)
 - [S2] [manual] [ ] User requirements, README/module README, AGENTS.md, `.trellis/spec/`, and existing code conventions were read.
 - [S2] [manual] [ ] Project Contract Profile is selected with evidence and rejected-profile reasons.
-- [S2] [auto] [ ] Project Contract Lock exists; applicable selected-profile fields have adopted values and evidence paths.
+- [S2] [auto] [ ] Project Contract Lock exists; applicable selected-profile fields have adopted values and evidence paths (verifiable via `trellis_planning_gate.py --phase S3_FULL_MVP_TASK_CANDIDATES --contract`).
 - [S2] [manual] [ ] Non-applicable fields are `not-applicable`; RuoYi/Java fields are not applied to CLI, SDK, frontend, Python service, or custom projects.
 - [S2] [manual] [ ] If README/spec/code conflict, a `CONTRACT_CONFLICT` table is output.
 - [S2] [auto] [ ] If `CONTRACT_CONFLICT` exists, confirmation is blocked and tasks are not created.
@@ -77,7 +77,7 @@ Use this checklist to evaluate whether read-only planning is executable by small
 - [S2-S3] [manual] [ ] Every child task has a `Task Impact Matrix`.
 - [S2-S3] [manual] [ ] If any surface is `yes`, `design.md` contains the matching design section and `implement.md` contains the matching implementation-plan section.
 - [S2-S3] [manual] [ ] RuoYi/Vue CRUD or fullstack tasks do not mark common surfaces such as database, API, UI, permissions, query, validation, and tests all `no` without reason.
-- [S2-S3] [auto] [ ] High-complexity tasks missing design.md/implement.md are detected by `trellis_planning_gate.py` with `DESIGN_SURFACE_MISSING`.
+- [S2-S3] [auto] [ ] High-complexity tasks missing design.md/implement.md are detected by `trellis_zero_gate.py` with `DESIGN_SURFACE_MISSING` (S9 Artifact Gate).
 
 ### 0.4 Existing Implementation Retrofit ([S1] Requirements Phase)
 - [S1] [auto] [ ] Existing Implementation Baseline exists for non-empty repos.
@@ -154,7 +154,8 @@ Use this checklist to evaluate whether read-only planning is executable by small
 - [ ] Each child task can be completed independently by a single developer/model run.
 - [ ] Task merge/split record is complete and task-count changes have reasons.
 - [ ] MVP task tree vs full platform scope is explicit.
-- [ ] Small Model Mode: each task covers only one entity CRUD, one endpoint group, one state transition, one frontend page, or one backend aggregate query.
+- [ ] Small Model Mode: each task covers only one entity CRUD, one endpoint group, one state transition, one frontend page, one backend aggregate query, or one scaffolding/infrastructure deliverable.
+- [ ] No gap-task or MERGED-carrying task is filled with an entity CRUD template (no invented entity, table, CRUD endpoints, page, or permissions; violation = GAP_TASK_CRUD_TEMPLATE_HIT).
 - [ ] Small Model Mode: no task combines multiple primary entities, multiple CRUD sets, CRUD + state machine + report, backend flow + mini-app page, map/GIS + multi-table aggregation + advanced analytics.
 - [ ] The model did not exempt oversized tasks by claiming coupling; any retained merge has explicit user confirmation.
 - [ ] Small Model Mode batch limits are respected; if exceeded, tasks are batched.

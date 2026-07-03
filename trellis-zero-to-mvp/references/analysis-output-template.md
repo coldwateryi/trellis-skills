@@ -187,7 +187,7 @@ Task actions:
 
 - `none`: requirement is `DONE`; keep as baseline evidence.
 - `test-only`: requirement is `UNTESTED`; create only a test-coverage task, not reimplementation.
-- `gap-task`: requirement is `PARTIAL`; implement only missing behavior.
+- `gap-task`: requirement is `PARTIAL`; implement only missing behavior. Never fill it with an entity CRUD template or invent entities absent from the source requirements; when the gap is scaffolding/infrastructure, set granularity to "one scaffolding/infrastructure deliverable".
 - `new-task`: requirement is `MISSING`; create a new implementation task.
 - `clarify`: requirement is `UNCLEAR`; ask a blocking question or create a clarification task before implementation.
 
@@ -226,14 +226,15 @@ Every `OUT_OF_SCOPE` requirement must appear here and must not disappear from tr
 Small Model Mode rules:
 
 0. The model must not self-exempt oversized tasks using "strongly coupled", "same flow", or "splitting would increase dependencies" as justification. Only user-confirmed merges are allowed, with explicit risk notes.
-1. Each child task covers at most one entity's CRUD, one endpoint group, one state transition, one front-end page, or one backend aggregate query.
+1. Each child task covers at most one entity's CRUD, one endpoint group, one state transition, one front-end page, one backend aggregate query, or one scaffolding/infrastructure deliverable (module skeleton, build wiring, menu/dictionary/config initialization; no business entity CRUD).
 2. A candidate containing multiple primary entities, multiple CRUD sets, CRUD + state machine + report, backend flow + mini-app page, or map/GIS + multi-table aggregation + advanced analytics must be split.
 3. Max 8 executable tasks per batch, max 5 full PRDs per batch. P0/P1 is priority, not completeness.
 4. High-complexity tasks must be split to low/medium, or require `design.md` + `implement.md` + JSONL.
+5. A gap-task or MERGED-carrying task must not be filled with an entity CRUD template; never invent entities, tables, CRUD endpoints, pages, or permissions absent from the source requirements. Use "one scaffolding/infrastructure deliverable" granularity (violation = GAP_TASK_CRUD_TEMPLATE_HIT).
 
 | Task ID | Title | Goal | Type | Requirement IDs | Source Status | Depends On | Baseline Dependencies | Priority | Complexity | Small Model Granularity | Planning Artifacts | Parallelizable | Acceptance Criteria | Likely Areas |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| T01 |  |  | docs | REQ-001 | MISSING | none | none | P0 | low | one entity CRUD / one endpoint group / one state transition / one page / one aggregate query | prd.md | no |  |  |
+| T01 |  |  | docs | REQ-001 | MISSING | none | none | P0 | low | one entity CRUD / one endpoint group / one state transition / one page / one aggregate query / one scaffolding-infrastructure deliverable | prd.md | no |  |  |
 
 Allowed task types: `backend`, `frontend`, `fullstack`, `cli`, `sdk`, `template`, `workflow`, `script`, `docs`, `test`, `infra`.
 
@@ -262,10 +263,11 @@ Small Model Mode rules:
 
 0. The model must not keep oversized tasks by claiming "strong coupling", "same flow", or "splitting adds dependencies" on its own. Only explicitly user-approved merges are exceptions, and the risk column must record them.
 
-1. A child task covers at most one primary entity CRUD, one endpoint group, one state transition, one frontend page, or one backend aggregate query.
+1. A child task covers at most one primary entity CRUD, one endpoint group, one state transition, one frontend page, one backend aggregate query, or one scaffolding/infrastructure deliverable (module skeleton, build wiring, menu/dictionary/config initialization; no business entity CRUD).
 2. Split tasks that combine multiple primary entities, multiple CRUD sets, CRUD + state machine + report, backend flow + mini-app page, map/GIS + multi-table aggregation + advanced analytics.
 3. Max 8 executable tasks per batch and max 5 full PRDs per batch. If over limit, plan a complete batch index first. P0/P1 is priority, not completion of full planning.
 4. High complexity tasks must be split into low/medium tasks or require `design.md` + `implement.md` + JSONL context.
+5. A gap-task or MERGED-carrying task must not be filled with an entity CRUD template; never invent entities, tables, CRUD endpoints, pages, or permissions absent from the source requirements. Use "one scaffolding/infrastructure deliverable" granularity (violation = GAP_TASK_CRUD_TEMPLATE_HIT).
 
 Existing implementation rules:
 
@@ -277,11 +279,13 @@ Existing implementation rules:
 
 ## [S4] Subtask Planning Ledger
 
-The ledger is the only state source for progressive planning. Every MVP Coverage Matrix row with `TASK` status must have a row. Do not keep only the current batch.
+The ledger is the only state source for progressive planning and must be persisted as `.trellis/planning/subtask-ledger.md` (a Markdown pipe table; `trellis_planning_gate.py` locates the status column by the `Planning Status` header, and rows with a wrong cell count or an unknown status are reported as `LEDGER_ROW_MALFORMED`). Every MVP Coverage Matrix row with `TASK` status must have a row. Do not keep only the current batch.
 
-| Task ID | Requirement IDs | Title | Priority | Batch | Dependencies | Parallel Group | Owner Agent | Planning Status | PRD Status | design/implement Status | Artifact Gate | Real Directory | Next Step |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| T01 | REQ-001 | <title> | P0 | B01 | none | G01 | main/agent-a | CANDIDATE/DRAFTED/READY_TO_CONFIRM/USER_CONFIRMED/CREATED/ARTIFACTS_WRITTEN/GATED_PASS/BLOCKED/OUT_OF_SCOPE | missing/draft/ready/written | not-needed/draft/ready/written | PENDING/PASS/FAIL/N/A | <task.py output dir or pending> | <next action> |
+PRD/design/implement artifact needs and write statuses live in the planning artifact matrix, and agent ownership lives in the Agent Dispatch Plan; do not duplicate those columns here.
+
+| Task ID | Requirement IDs | Title | Priority | Batch | Dependencies | Parallel Group | Planning Status | Real Directory | Next Step |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| T01 | REQ-001 | <title> | P0 | B01 | none | G01 | CANDIDATE | <task.py output dir or pending> | <next action> |
 
 Status rules:
 
@@ -295,7 +299,7 @@ Status rules:
 - `BLOCKED`: clear blocker, owner, and recovery condition exist.
 - `OUT_OF_SCOPE`: entered Backlog; not created for current MVP.
 
-Before confirmation, all MVP `TASK` child tasks must be `READY_TO_CONFIRM`, `BLOCKED`, or `OUT_OF_SCOPE`. If any are `CANDIDATE` or `DRAFTED`, output `BATCH_INCOMPLETE` and continue planning the next batch.
+Before confirmation, all MVP `TASK` child tasks must be `READY_TO_CONFIRM`, `BLOCKED`, or `OUT_OF_SCOPE`. If any are `CANDIDATE` or `DRAFTED`, the gate outputs `CONTINUE` (with `BATCH_INCOMPLETE`); continue planning the next batch.
 
 ## [S4] Batch Completion Rollup
 
@@ -360,11 +364,7 @@ After task creation, run and report:
 Recommended command:
 
 ```bash
-python <skill-dir>/scripts/trellis_zero_gate.py \
-  --tasks .trellis/tasks \
-  --parent-task-json <parent-task-dir>/task.json \
-  --parent-prd <parent-task-dir>/prd.md \
-  --jsonl-mode <required|optional|inline>
+python <skill-dir>/scripts/trellis_zero_gate.py --tasks .trellis/tasks --parent-task-json <parent-task-dir>/task.json --parent-prd <parent-task-dir>/prd.md --jsonl-mode <required|optional|inline>
 ```
 
 Add `--forbidden-token` or `--forbidden-regex` if Contract Snapshot has forbidden tokens. Do not hand-fill PASS before running mechanical scan.

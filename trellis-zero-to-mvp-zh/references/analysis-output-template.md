@@ -192,7 +192,7 @@ stage_state:
 
 - `none`：需求已是 `DONE`，只作为基线证据。
 - `test-only`：需求是 `UNTESTED`，只创建测试补齐任务，不重做实现。
-- `gap-task`：需求是 `PARTIAL`，只实现缺失行为。
+- `gap-task`：需求是 `PARTIAL`，只实现缺失行为。禁止套用实体 CRUD 模板虚构源需求中不存在的实体；缺口属于脚手架/基建时，粒度写“一个脚手架/基建交付”。
 - `new-task`：需求是 `MISSING`，创建新实现任务。
 - `clarify`：需求是 `UNCLEAR`，实现前先提出阻塞问题或创建澄清任务。
 
@@ -232,14 +232,15 @@ Small Model Mode 规则：
 
 0. 模型不得自行用"强耦合""同一流程""拆分会增加依赖"为理由保留超大任务；只有用户显式确认合并的任务可例外，并必须在风险列写明。
 
-1. 一个子任务最多包含一个主实体的一套 CRUD、一个接口组、一个状态流转、一个前端页面或一个后端聚合查询。
+1. 一个子任务最多包含一个主实体的一套 CRUD、一个接口组、一个状态流转、一个前端页面、一个后端聚合查询或一个脚手架/基建交付（模块骨架、构建与依赖接线、菜单目录/字典/配置初始化，不含任何业务实体 CRUD）。
 2. 候选任务同时包含两个以上主实体、两套独立 CRUD、CRUD+状态机+报表、后端流程+小程序页面、地图/GIS+多表聚合+高级分析时，必须拆分。
 3. 单批最多创建 8 个可执行子任务，单批最多完整写入 5 个高质量 PRD；超出时先排完整批次索引。P0/P1 只是优先级，不是完整规划完成条件。
 4. 高复杂度任务必须拆成低/中复杂度，或要求 `design.md` + `implement.md` + JSONL 上下文。
+5. 任务动作为 gap-task 或承载 MERGED 横切约束的任务禁止套用实体 CRUD 模板；不得虚构源需求中不存在的实体、表、CRUD 接口、页面或权限，粒度写“一个脚手架/基建交付”（违反 = GAP_TASK_CRUD_TEMPLATE_HIT）。
 
 | Task ID | 标题 | 目标 | 类型 | 需求 ID | 来源状态 | 依赖 | 基线依赖 | 优先级 | 复杂度 | Small Model 粒度 | 规划产物 | 是否可并行 | 验收标准 | 可能涉及区域 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| T0 |  |  | docs | REQ-001 | MISSING | none | none | P0 | 低 | 一个实体 CRUD / 一个接口 / 一个状态流转 / 一个页面 / 一个聚合查询 | prd.md | no |  |  |
+| T0 |  |  | docs | REQ-001 | MISSING | none | none | P0 | 低 | 一个实体 CRUD / 一个接口 / 一个状态流转 / 一个页面 / 一个聚合查询 / 一个脚手架/基建交付 | prd.md | no |  |  |
 
 允许的任务类型：`backend`、`frontend`、`fullstack`、`cli`、`sdk`、`template`、`workflow`、`script`、`docs`、`test`、`infra`。
 
@@ -268,10 +269,11 @@ Small Model Mode 规则：
 
 0. 模型不得自行用“强耦合”“同一流程”“拆分会增加依赖”为理由保留超大任务；只有用户显式确认合并的任务可例外，并必须在风险列写明。
 
-1. 一个子任务最多包含一个主实体的一套 CRUD、一个接口组、一个状态流转、一个前端页面或一个后端聚合查询。
+1. 一个子任务最多包含一个主实体的一套 CRUD、一个接口组、一个状态流转、一个前端页面、一个后端聚合查询或一个脚手架/基建交付（模块骨架、构建与依赖接线、菜单目录/字典/配置初始化，不含任何业务实体 CRUD）。
 2. 候选任务同时包含两个以上主实体、两套独立 CRUD、CRUD+状态机+报表、后端流程+小程序页面、地图/GIS+多表聚合+高级分析时，必须拆分。
 3. 单批最多创建 8 个可执行子任务，单批最多完整写入 5 个高质量 PRD；超出时先排完整批次索引。P0/P1 只是优先级，不是完整规划完成条件。
 4. 高复杂度任务必须拆成低/中复杂度，或要求 `design.md` + `implement.md` + JSONL 上下文。
+5. 任务动作为 gap-task 或承载 MERGED 横切约束的任务禁止套用实体 CRUD 模板；不得虚构源需求中不存在的实体、表、CRUD 接口、页面或权限，粒度写“一个脚手架/基建交付”（违反 = GAP_TASK_CRUD_TEMPLATE_HIT）。
 
 已有部分实现规则：
 
@@ -283,11 +285,13 @@ Small Model Mode 规则：
 
 ## [S4] Subtask Planning Ledger（子任务规划账本）
 
-本表是渐进式完成所有 MVP 子任务规划的唯一状态源。每个 MVP Coverage Matrix 中覆盖状态为 `TASK` 的子任务都必须有一行；分批规划时不得只保留当前批次。
+本表是渐进式完成所有 MVP 子任务规划的唯一状态源，必须落盘为 `.trellis/planning/subtask-ledger.md`（Markdown 管道表格；`trellis_planning_gate.py` 按"规划状态"表头定位状态列，列数与表头不符或状态非法的行会报 `LEDGER_ROW_MALFORMED`）。每个 MVP Coverage Matrix 中覆盖状态为 `TASK` 的子任务都必须有一行；分批规划时不得只保留当前批次。
 
-| Task ID | 需求 ID | 标题 | 优先级 | 批次 | 依赖 | 可并行组 | 负责 Agent | 规划状态 | PRD 状态 | design/implement 状态 | Artifact Gate | 真实目录 | 下一步 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| T01 | REQ-001 | <标题> | P0 | B01 | none | G01 | main/agent-a | CANDIDATE/DRAFTED/READY_TO_CONFIRM/USER_CONFIRMED/CREATED/ARTIFACTS_WRITTEN/GATED_PASS/BLOCKED/OUT_OF_SCOPE | missing/draft/ready/written | not-needed/draft/ready/written | PENDING/PASS/FAIL/N/A | <task.py 输出目录或 pending> | <继续动作> |
+PRD/design/implement 产物的需求与写入状态记录在"规划产物矩阵"，负责 Agent 记录在"Agent 分派计划"，不要在本表重复维护这些列。
+
+| Task ID | 需求 ID | 标题 | 优先级 | 批次 | 依赖 | 可并行组 | 规划状态 | 真实目录 | 下一步 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| T01 | REQ-001 | <标题> | P0 | B01 | none | G01 | CANDIDATE | <task.py 输出目录或 pending> | <继续动作> |
 
 状态规则：
 
@@ -301,7 +305,7 @@ Small Model Mode 规则：
 - `BLOCKED`：有明确阻塞原因、责任方和恢复条件。
 - `OUT_OF_SCOPE`：已进入 Backlog，当前 MVP 不创建。
 
-进入用户确认前，所有 MVP `TASK` 子任务必须是 `READY_TO_CONFIRM`、`BLOCKED` 或 `OUT_OF_SCOPE`。存在 `CANDIDATE` 或 `DRAFTED` 时，输出 `BATCH_INCOMPLETE`，继续规划下一批。
+进入用户确认前，所有 MVP `TASK` 子任务必须是 `READY_TO_CONFIRM`、`BLOCKED` 或 `OUT_OF_SCOPE`。存在 `CANDIDATE` 或 `DRAFTED` 时，Gate 输出 `CONTINUE`（附 `BATCH_INCOMPLETE`），继续规划下一批。
 
 ## [S4] Batch Completion Rollup（批次完成汇总）
 
@@ -366,11 +370,7 @@ Small Model Mode 规则：
 推荐机械命令：
 
 ```bash
-python <skill-dir>/scripts/trellis_zero_gate.py \
-  --tasks .trellis/tasks \
-  --parent-task-json <parent-task-dir>/task.json \
-  --parent-prd <parent-task-dir>/prd.md \
-  --jsonl-mode <required|optional|inline>
+python <skill-dir>/scripts/trellis_zero_gate.py --tasks .trellis/tasks --parent-task-json <parent-task-dir>/task.json --parent-prd <parent-task-dir>/prd.md --jsonl-mode <required|optional|inline>
 ```
 
 如有 Contract Snapshot forbidden tokens，追加 `--forbidden-token` 或 `--forbidden-regex`。不得在未运行机械扫描时手填 PASS。

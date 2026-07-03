@@ -11,7 +11,8 @@
 - 所有需要推理判断的部分（命名、路径、API/命令/路由、schema、状态分支、外部配置）必须在规划阶段定死；PRD 写行为契约，`design.md` / `implement.md` 写技术落点。
 - 子任务必须引用父任务 Project Contract Lock；命名、路径、API、包/模块、路由、表名、权限标识不得自行发明。
 - 子任务必须复制父任务 Contract Snapshot 中与本任务相关的 adopted_value 和 forbidden_tokens；PRD、`design.md`、`implement.md`、JSONL 不得命中 forbidden_tokens。
-- Small Model Mode 下，一个子任务只允许覆盖一个主实体 CRUD、一个接口组、一个状态流转、一个前端页面或一个后端聚合查询；否则必须拆分。
+- Small Model Mode 下，一个子任务只允许覆盖一个主实体 CRUD、一个接口组、一个状态流转、一个前端页面、一个后端聚合查询或一个脚手架/基建交付（模块骨架、构建与依赖接线、菜单目录/字典/配置初始化，不含任何业务实体 CRUD）；否则必须拆分。
+- 任务动作为 gap-task 或承载 MERGED 横切约束的任务禁止套用实体 CRUD 模板：不得虚构源需求中不存在的实体、表、CRUD 接口、CRUD 页面或 CRUD 权限；主实体锚点写 not-applicable，粒度写“一个脚手架/基建交付”；确需新实体时先回需求矩阵登记为独立需求（Gate：`GAP_TASK_CRUD_TEMPLATE_HIT`）。
 - 每个子任务必须填写“任务影响面矩阵”。任一影响面为“是”时，`design.md` 必须包含对应设计章节，`implement.md` 必须包含对应落地计划章节；章节名来自 `design-surface-template.md`。
 - 外部配置和第三方 key 必须写成固定配置名、已有基线证据、`BLOCKED` 或 `OUT_OF_SCOPE`；禁止 `YOUR_KEY`、`待用户提供` 等占位。
 - 如果某点无法在规划阶段定死，把它列入 `范围外（Out of Scope）` 或拆成独立任务，不要留给执行模型自由发挥。
@@ -56,7 +57,7 @@
 | --- | --- |
 | Project Contract Profile | <selected profile> |
 | 业务域/能力域 | <如 site / cli-task-create / workflow-template / auth-page> |
-| 主对象/主实体/主接口 | <具体名称；不适用写 not-applicable> |
+| 主对象/主实体/主接口 | <具体名称；不适用写 not-applicable；gap-task/MERGED 承载或脚手架/基建任务必须写 not-applicable，除非源需求确有该实体> |
 | 用户可见入口 | <页面路径 / CLI 命令 / API endpoint / SDK function / workflow section> |
 | 数据或状态对象 | <表名 / schema / config key / state block / not-applicable> |
 | 代码落点摘要 | <模块、包、workspace、template 或 not-applicable> |
@@ -67,11 +68,12 @@
 
 | 检查项 | 结果 |
 | --- | --- |
-| 本任务粒度 | <一个实体 CRUD / 一个接口组 / 一个状态流转 / 一个前端页面 / 一个后端聚合查询> |
+| 本任务粒度 | <一个实体 CRUD / 一个接口组 / 一个状态流转 / 一个前端页面 / 一个后端聚合查询 / 一个脚手架/基建交付> |
 | 主对象数量 | <n，Small Model Mode 下通常为 1> |
 | 独立能力数量 | <n，Small Model Mode 下通常为 1> |
 | 是否包含状态机/报表/地图/小程序等高复杂组合 | <是/否；是则说明为何未拆分> |
 | 是否需要拆分 | <否/是；若包含禁止组合，必须写“是”，除非用户已明确确认合并并在依赖/风险中记录> |
+| gap-task/MERGED 是否虚构实体 CRUD | <否；若任务动作为 gap-task 或承载 MERGED 约束且此处为“是”，触发 GAP_TASK_CRUD_TEMPLATE_HIT，必须整改为脚手架/基建交付> |
 
 ## 缺口来源
 

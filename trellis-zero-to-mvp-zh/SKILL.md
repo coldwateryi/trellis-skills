@@ -34,7 +34,8 @@ description: |
 - S2-S4: 规划任务前必须先选择 Project Contract Profile，再形成 Project Contract Lock 和 Contract Snapshot；后续父/子 PRD、`design.md`、`implement.md`、JSONL 只能采用其中的命名、路径、命令、API、包/模块、路由、表名、权限前缀和证据路径。
 - S2-S4: 本地上下文优先级固定为：用户明确要求 > 源需求业务功能 > README/模块 README/AGENTS.md > `.trellis/spec/` > 现有代码结构 > 框架默认习惯 > 模型常识。
 - S2-S4: 小模型或长程任务必须读取 `references/small-model-safety.md`，并在每个阶段输出 Stage State Packet；出现计数漂移、契约漂移或 Gate 与扫描不一致时立即 Drift Reset。
-- S3-S4: Small Model Mode 下，一个子任务只覆盖一个主实体 CRUD、一个接口组、一个状态流转、一个前端页面或一个后端聚合查询；违反时继续拆分，除非用户明确点名允许合并。
+- S3-S4: Small Model Mode 下，一个子任务只覆盖一个主实体 CRUD、一个接口组、一个状态流转、一个前端页面、一个后端聚合查询或一个脚手架/基建交付（模块骨架、构建与依赖接线、菜单目录/字典/配置初始化，不含任何业务实体 CRUD）；违反时继续拆分，除非用户明确点名允许合并。
+- S3-S4: 任务动作为 gap-task 或承载 MERGED 横切约束（如总体原则、脚手架/基建）的子任务，禁止自动套用实体 CRUD 模板：不得虚构源需求中不存在的实体、表、CRUD 接口、CRUD 页面或 CRUD 权限；主实体锚点写 not-applicable，粒度写“一个脚手架/基建交付”。确需新实体时先回需求矩阵登记，违反记 `GAP_TASK_CRUD_TEMPLATE_HIT`。
 - S3-S4: Small Model Mode 下单批最多创建 8 个可执行子任务，单批最多完整写入 5 个高质量子任务 PRD。分批是容量控制，不是范围裁剪。
 - S3-S4: 分批规划必须维护 Subtask Planning Ledger。只完成 P0/P1 不等于完成规划；所有 MVP `TASK` 子任务都达到 `READY_TO_CONFIRM`、`BLOCKED` 或 `OUT_OF_SCOPE` 前，不得请求用户确认。
 
@@ -51,7 +52,7 @@ description: |
 
 ### S5-S6 专用（门控与确认阶段）
 - S5-S6: Trellis 0.6+ 项目存在 `.trellis/workflow.md` 时，必须把它当作本地工作流契约；项目声明 `design.md`、`implement.md`、`implement.jsonl` 或 `check.jsonl` 时，不要按旧 PRD-only 工作流执行。
-- S5-S6: Codex 项目必须读取 `.trellis/config.yaml` 的 `codex.dispatch_mode`：`inline` 模式下 JSONL 不作为规划就绪门槛，创建任务后可删除 seed JSONL 或标记 `NOT_NEEDED_WITH_REASON`；`sub-agent` 模式下必须填真实 `implement.jsonl` / `check.jsonl`，seed-only 不可通过。
+- S5-S6: Codex 项目必须读取 `.trellis/config.yaml` 的 `codex.dispatch_mode`（该键缺失或被注释时按 Trellis 默认值 `inline` 处理）：`inline` 模式下 JSONL 不作为规划就绪门槛，创建任务后可删除 seed JSONL 或标记 `NOT_NEEDED_WITH_REASON`；`sub-agent` 模式下必须填真实 `implement.jsonl` / `check.jsonl`，seed-only 不可通过。
 - S6-S7: Artifact Gate 结果不是 `PASS` 时，不得汇报任务树可执行。
 
 ## Stop Gates
@@ -81,7 +82,7 @@ description: |
 
 **Level 1 — 必读（S0 开始前通读，~10 分钟注意预算内可完成）**：
 1. `references/small-model-safety.md` — 小模型安全规范（Stage State Packet、Context Budget、Evidence Discipline、Drift Reset）
-2. `references/gate-definitions.md` — Gate 与失败码定义（通读，了解 45 种失败码的分类和含义）
+2. `references/gate-definitions.md` — Gate 与失败码定义（只读"Gate 输出格式"、通用/状态机失败码组和当前阶段对应的失败码组；进入新阶段时再读该阶段的组，不要一次记住全部失败码）
 3. 本节（0. 读取流程契约）和 **Stop Gates** 节
 
 **Level 2 — 阶段进入时读取**：
@@ -100,7 +101,7 @@ description: |
 |---|---|
 | 每轮自审后 | `references/self-review-checklist.md`（当前阶段对应部分即可） |
 | 自审报告 | `references/self-review-report-template.md` |
-| Gate 检查 | `scripts/trellis_planning_gate.py` — 在每阶段转换前运行机械扫描 |
+| Gate 检查 | `scripts/trellis_planning_gate.py` — 在每阶段转换前运行机械扫描；`--phase` 一律填即将进入的阶段，结果为 `PASS`/`CONTINUE`/`FAIL` |
 
 后续每个阶段必须按状态机推进，不得跳过 Gate。每个阶段转换前运行 `scripts/trellis_planning_gate.py`（见各阶段的具体命令）。
 
@@ -116,9 +117,14 @@ description: |
 
 先检查仓库再提问。只问无法从本地上下文判断的阻塞性问题。
 
+**→ S0 收尾：** 运行骨架初始化脚本，生成 `.trellis/planning/` 全部中间产物的表头骨架（已存在的文件不会被覆盖）：
+```bash
+python <skill-dir>/scripts/trellis_planning_init.py
+```
+
 **→ S0 Gate：** 确认输入路径和上下文清单明确后，运行：
 ```bash
-python <skill-dir>/scripts/trellis_planning_gate.py --phase S1_REQUIREMENT_LEDGER --state-file .trellis/planning/planning-state.yaml
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S1_REQUIREMENT_LEDGER --state-file .trellis/planning/planning-state.json
 ```
 Gate 结果为 `PASS` 才能进入 S1。
 
@@ -135,11 +141,17 @@ Gate 结果为 `PASS` 才能进入 S1。
 - Backlog。
 - Small Model Candidate Split 表。
 
-**→ S1 Gate：** 完成需求账本后，运行：
+**→ S1 Gate（进入 S2）：** 完成需求矩阵后，运行：
 ```bash
-python <skill-dir>/scripts/trellis_planning_gate.py --phase S2_CONTRACT_LOCK --state-file .trellis/planning/planning-state.yaml --matrix .trellis/planning/full-requirement-matrix.md --mvp-matrix .trellis/planning/mvp-coverage-matrix.md
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S2_CONTRACT_LOCK --state-file .trellis/planning/planning-state.json --matrix .trellis/planning/full-requirement-matrix.md --mvp-matrix .trellis/planning/mvp-coverage-matrix.md
 ```
-Gate 结果为 `PASS` 且 `Requirement Ledger Gate = PASS` 才能进入 S2。
+该命令验证 S1 产物（两张矩阵的存在性与覆盖计数一致性）。结果为 `PASS` 才能进入 S2。
+
+**→ S2 Gate（进入 S3）：** 完成 Project Contract Lock 和 Contract Snapshot 后，运行：
+```bash
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S3_FULL_MVP_TASK_CANDIDATES --state-file .trellis/planning/planning-state.json --contract .trellis/planning/contract-snapshot.yaml
+```
+该命令验证 S2 产物（契约快照的 profile、forbidden_tokens 和证据字段）。结果为 `PASS` 才能进入 S3。
 
 若源文档目录显示 PC、IOC、数据对接、小程序、报表等范围，但 Full Requirement Matrix 未覆盖这些范围，标记 `MATRIX_INCOMPLETE` 并继续抽取。
 
@@ -162,11 +174,11 @@ Gate 结果为 `PASS` 且 `Requirement Ledger Gate = PASS` 才能进入 S2。
 
 如果触发子代理条件，读取 `references/subagent-planning-template.md`。主代理负责分派、合并、冲突裁决和最终 Gate；子代理只做只读规划草案。
 
-**→ S3 Gate：** 完成全部 MVP 候选任务拆分后，运行：
+**→ S3 Gate（进入 S4）：** 完成全部 MVP 候选任务拆分后，运行：
 ```bash
-python <skill-dir>/scripts/trellis_planning_gate.py --phase S3_FULL_MVP_TASK_CANDIDATES --state-file .trellis/planning/planning-state.yaml --ledger .trellis/planning/subtask-ledger.yaml
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING --state-file .trellis/planning/planning-state.json --ledger .trellis/planning/subtask-ledger.md
 ```
-Gate 结果为 `PASS` 才能进入 S4 批次规划。
+该命令验证 S3 产物（账本表头、状态列和每行合法性）。候选任务处于 `CANDIDATE` 在此阶段是合法状态；结果为 `PASS` 或 `CONTINUE` 均可进入 S4 批次规划，`FAIL` 时先修复失败码。
 
 ### 4. 自我评审与 Gate 循环（S4_PROGRESSIVE_BATCH_PLANNING → S5_FULL_MVP_PLANNING_GATE）
 
@@ -177,28 +189,34 @@ Gate 结果为 `PASS` 才能进入 S4 批次规划。
 3. 按 `references/gate-definitions.md` 执行 Requirement Ledger Gate、Contract Gate、Full MVP Planning Gate、Batch Completeness Gate 和 Pre-Confirmation Gate。
 4. 对小模型或长程规划，按 `references/small-model-safety.md` 重建 Stage State Packet；若状态包与矩阵/账本不一致，先修复状态，不进入下一阶段。
 
-**→ S4 Gate（批次完成时）：** 每批完成后运行：
+**→ S4 Gate（每批完成时，重入 S4）：** 每批完成后运行：
 ```bash
-python <skill-dir>/scripts/trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING --state-file .trellis/planning/planning-state.yaml --ledger .trellis/planning/subtask-ledger.yaml
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING --state-file .trellis/planning/planning-state.json --ledger .trellis/planning/subtask-ledger.md
 ```
-输出 `BATCH_INCOMPLETE` 时继续规划下一批，不请求用户确认。
+结果为 `CONTINUE`（附 `BATCH_INCOMPLETE`）表示仍有非终态任务：继续规划下一批，不请求用户确认。`CONTINUE` 是预期中间态，不是错误，不要进入修复循环。结果为 `FAIL` 时先修复失败码。
 
-**→ S5 Gate（完整规划 Gate 时）：** 所有批次完成后运行：
+**→ S5 Gate（进入 S5）：** 所有批次完成后运行：
 ```bash
-python <skill-dir>/scripts/trellis_planning_gate.py --phase S5_FULL_MVP_PLANNING_GATE --state-file .trellis/planning/planning-state.yaml --ledger .trellis/planning/subtask-ledger.yaml --parent-prd .trellis/planning/parent-prd-draft.md
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S5_FULL_MVP_PLANNING_GATE --state-file .trellis/planning/planning-state.json --ledger .trellis/planning/subtask-ledger.md
 ```
-Gate 结果为 `PASS` 才能进入用户确认阶段。
+该命令验证所有 MVP 子任务均为终态且已分配 Bxx 批次。Gate 结果为 `PASS` 才能进入用户确认阶段。
 
 判断：
 
 - 所有检查项通过，且 Full MVP Planning Gate 与 Pre-Confirmation Gate 均为 `PASS` -> 进入用户确认。
-- 检查项通过但仍有非终态 MVP 子任务 -> 输出 `BATCH_INCOMPLETE`，继续规划下一批，不请求用户确认。
+- 检查项通过但仍有非终态 MVP 子任务 -> Gate 输出 `CONTINUE`（附 `BATCH_INCOMPLETE`），继续规划下一批，不请求用户确认。
 - 任一 Gate 为 `FAIL` -> 输出失败码和修复清单，针对性改进后进入下一轮。
 - 超过 5 轮仍有问题 -> 提示用户选择更强模型、人工审查或接受风险。
 
 ### 5. 用户确认完整规划
 
-只有 Pre-Confirmation Gate 为 `PASS` 时，才能展示确认请求：
+展示确认请求前，运行 S6 Gate 验证账本终态和父 PRD 草案无占位符：
+
+```bash
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S6_USER_CONFIRMATION --state-file .trellis/planning/planning-state.json --ledger .trellis/planning/subtask-ledger.md --parent-prd .trellis/planning/parent-prd-draft.md
+```
+
+只有该 Gate（即 Pre-Confirmation Gate）结果为 `PASS` 时，才能展示确认请求：
 
 ```text
 请确认完整 MVP 任务树、全部批次规划、Backlog 边界、Blocked 项和首批创建范围。如果确认，我将创建 Trellis 父任务、全部已规划子任务及其所需 PRD/design/implement/JSONL 产物，不编写应用代码。
@@ -235,14 +253,10 @@ python ./.trellis/scripts/task.py create "<child title>" --slug <child-slug> --p
 创建后运行：
 
 ```bash
-python <skill-dir>/scripts/trellis_zero_gate.py \
-  --tasks .trellis/tasks \
-  --parent-task-json <parent-task-dir>/task.json \
-  --parent-prd <parent-task-dir>/prd.md \
-  --jsonl-mode <required|optional|inline>
+python <skill-dir>/scripts/trellis_zero_gate.py --tasks .trellis/tasks --parent-task-json <parent-task-dir>/task.json --parent-prd <parent-task-dir>/prd.md --jsonl-mode <required|optional|inline>
 ```
 
-`codex.dispatch_mode: inline` 时使用 `--jsonl-mode inline`；sub-agent-dispatch 模式或 JSONL 声明为需要时使用 `--jsonl-mode required`。如 Contract Snapshot 定义 forbidden tokens，追加 `--forbidden-token` 或 `--forbidden-regex`；如存在不能简化为 forbidden token 的契约冲突，追加 `--contract-mismatch-regex`。只有脚本或等价机械扫描返回 `result = PASS`，且 Development Recommendation Gate 为 `PASS` 时，才能输出：
+`codex.dispatch_mode` 缺失或被注释时，按 Trellis 默认值 `inline` 处理。`codex.dispatch_mode: inline` 时使用 `--jsonl-mode inline`；sub-agent-dispatch 模式或 JSONL 声明为需要时使用 `--jsonl-mode required`。如 Contract Snapshot 定义 forbidden tokens，追加 `--forbidden-token` 或 `--forbidden-regex`；如存在不能简化为 forbidden token 的契约冲突，追加 `--contract-mismatch-regex`。只有脚本或等价机械扫描返回 `result = PASS`，且 Development Recommendation Gate 为 `PASS` 时，才能输出：
 
 - 任务树。
 - 推荐执行顺序。
@@ -290,4 +304,5 @@ planning_status:
 - `references/child-prd-template.md` - 起草或写入子任务 PRD 时读取。
 - `references/task-creation-checklist.md` - 创建任务树前读取。
 - `scripts/trellis_zero_gate.py` - 创建任务并写入产物后运行（S9），生成不可手填的 Artifact Gate 机械扫描结果。
-- `scripts/trellis_planning_gate.py` - **新增**：规划期阶段转换前运行（S0→S1→S2→S3→S4→S5），强制状态机合法转换、验证计数一致性和契约完整性，检测小模型漂移。
+- `scripts/trellis_planning_init.py` - S0 结束前运行一次，生成 `.trellis/planning/` 骨架文件（矩阵/账本表头、契约快照、状态文件），把小模型工作从"画表"降为"填表"；已有文件不会被覆盖。
+- `scripts/trellis_planning_gate.py` - 规划期每次阶段转换前运行（S0→S6）；`--phase` 一律填即将进入的阶段，Gate 机械验证上一阶段产物并强制状态机合法转换；结果为 `PASS`/`CONTINUE`/`FAIL`，`FAIL` 时记录的阶段不前进。账本状态列按表头名定位，畸形行会报 `LEDGER_ROW_MALFORMED`。

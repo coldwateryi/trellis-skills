@@ -98,11 +98,7 @@ Forbidden:
 After task creation and artifact writing, run:
 
 ```bash
-python <skill-dir>/scripts/trellis_zero_gate.py \
-  --tasks .trellis/tasks \
-  --parent-task-json <parent-task-dir>/task.json \
-  --parent-prd <parent-task-dir>/prd.md \
-  --jsonl-mode <required|optional|inline>
+python <skill-dir>/scripts/trellis_zero_gate.py --tasks .trellis/tasks --parent-task-json <parent-task-dir>/task.json --parent-prd <parent-task-dir>/prd.md --jsonl-mode <required|optional|inline>
 ```
 
 Add Contract Snapshot checks as needed:
@@ -138,6 +134,7 @@ At the end of each phase, check the corresponding list. Record results in Stage 
 - [ ] Existing code/test structure scanned (non-empty repos)
 - [ ] No child task PRDs drafted yet
 - [ ] Level 1 reference files read
+- [ ] `trellis_planning_init.py` run to seed `.trellis/planning/` skeleton files
 - [ ] `trellis_planning_gate.py --phase S1_REQUIREMENT_LEDGER` run with PASS result
 
 ### S1 Requirement Ledger Phase
@@ -156,16 +153,17 @@ At the end of each phase, check the corresponding list. Record results in Stage 
 - [ ] Non-applicable fields written as `not-applicable`
 - [ ] No unresolved `CONTRACT_CONFLICT` (if present, confirmation is blocked)
 - [ ] Task splitting and PRD drafting not yet started
-- [ ] Contract Gate = PASS
+- [ ] `trellis_planning_gate.py --phase S3_FULL_MVP_TASK_CANDIDATES` run with PASS result (this is the Contract Gate)
 
 ### S3 Task Candidate Phase
 - [ ] All MVP `TASK` requirements have target Task IDs
 - [ ] Each Task ID has complete fields (title, dependency, priority, complexity)
-- [ ] Small Model Mode: one task = one entity CRUD / one endpoint group / one state transition / one page / one aggregate query
+- [ ] Small Model Mode: one task = one entity CRUD / one endpoint group / one state transition / one page / one aggregate query / one scaffolding-infrastructure deliverable
+- [ ] No gap-task or MERGED-carrying task is filled with an entity CRUD template (no invented entity, table, CRUD endpoints, page, or permissions; violation = GAP_TASK_CRUD_TEMPLATE_HIT)
 - [ ] High-complexity tasks split into low/medium (or designated design.md + implement.md)
 - [ ] Model did not self-exempt oversized tasks using "strongly coupled" or "same flow" as excuse
-- [ ] Subtask Planning Ledger output
-- [ ] `trellis_planning_gate.py --phase S3_FULL_MVP_TASK_CANDIDATES` run with PASS result
+- [ ] Subtask Planning Ledger output (persisted as `subtask-ledger.md`)
+- [ ] `trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING` run with PASS or CONTINUE result (CANDIDATE is a legal status at this point)
 
 ### S4 Batch Planning Phase
 - [ ] Batch ≤8 executable tasks, ≤5 full PRDs
@@ -173,7 +171,7 @@ At the end of each phase, check the corresponding list. Record results in Stage 
 - [ ] No P0P1_ONLY_PLAN (P2/P3 tasks also planned)
 - [ ] Later batches not "to be planned"; have frozen task boundaries, REQ coverage, dependencies, complexity, and artifact needs
 - [ ] Child PRDs include Task Impact Matrix
-- [ ] `trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING` run after each batch
+- [ ] `trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING` run after each batch (re-entering S4; `CONTINUE` means keep planning the next batch — an expected intermediate state, not an error)
 
 ### S5 Gating Phase
 - [ ] Full MVP Planning Gate = PASS
@@ -183,6 +181,7 @@ At the end of each phase, check the corresponding list. Record results in Stage 
 - [ ] No UNASSIGNED_MVP_REQ, UNBATCHED_TASK, P0P1_ONLY_PLAN, DEFERRED_PRD_WITHOUT_PLAN
 - [ ] No placeholders in parent/child PRD drafts
 - [ ] `trellis_planning_gate.py --phase S5_FULL_MVP_PLANNING_GATE` run with PASS result
+- [ ] Before showing user confirmation, `trellis_planning_gate.py --phase S6_USER_CONFIRMATION --parent-prd .trellis/planning/parent-prd-draft.md` run with PASS result
 
 ### Monotonic Convergence Protection
 

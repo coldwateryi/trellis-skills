@@ -34,7 +34,8 @@ Treat this skill as a planning compiler:
 - S2-S4: Before task planning, choose a Project Contract Profile, then form Project Contract Lock and Contract Snapshot. Later parent/child PRDs, `design.md`, `implement.md`, and JSONL may only use names, paths, commands, APIs, packages/modules, routes, tables, permission prefixes, and evidence paths from that contract.
 - S2-S4: Local context priority is fixed: explicit user request > source requirement behavior > README/module README/AGENTS.md > `.trellis/spec/` > existing code structure > framework defaults > model common sense.
 - S2-S4: Small/local models or long tasks must read `references/small-model-safety.md` and output Stage State Packet at each phase. If counts, contracts, or gate results drift from scans, do Drift Reset immediately.
-- S3-S4: In Small Model Mode, one child task covers only one primary entity CRUD, one endpoint group, one state transition, one front-end page, or one backend aggregate query. Split further unless the user explicitly permits a merge.
+- S3-S4: In Small Model Mode, one child task covers only one primary entity CRUD, one endpoint group, one state transition, one front-end page, one backend aggregate query, or one scaffolding/infrastructure deliverable (module skeleton, build and dependency wiring, menu directory / dictionary / config initialization; no business entity CRUD). Split further unless the user explicitly permits a merge.
+- S3-S4: A child task whose action is gap-task, or which carries a MERGED cross-cutting constraint (e.g. overall principles, scaffolding/infrastructure), must not be auto-filled with an entity CRUD template: never invent an entity, table, CRUD endpoints, CRUD page, or CRUD permissions absent from the source requirements. Set the primary-entity anchor to not-applicable and granularity to "one scaffolding/infrastructure deliverable". If a new entity is truly needed, register it in the requirement matrix first; violations report `GAP_TASK_CRUD_TEMPLATE_HIT`.
 - S3-S4: In Small Model Mode, create at most 8 executable child tasks per batch and fully draft at most 5 high-quality child PRDs per batch. Batching controls capacity; it is not scope trimming.
 - S3-S4: Batch planning must maintain Subtask Planning Ledger. Completing only P0/P1 is not complete planning. Do not ask the user to confirm until every MVP `TASK` child task is `READY_TO_CONFIRM`, `BLOCKED`, or `OUT_OF_SCOPE`.
 
@@ -51,7 +52,7 @@ Treat this skill as a planning compiler:
 
 ### S5-S6 Dedicated (Gating & Confirmation)
 - S5-S6: If a Trellis 0.6+ project has `.trellis/workflow.md`, treat it as the local workflow contract. If the project declares `design.md`, `implement.md`, `implement.jsonl`, or `check.jsonl`, do not use an old PRD-only workflow.
-- S5-S6: Codex projects must read `.trellis/config.yaml` `codex.dispatch_mode`: in `inline` mode JSONL is not a planning-readiness gate, and seed JSONL may be deleted or marked `NOT_NEEDED_WITH_REASON`; in sub-agent mode, fill real `implement.jsonl` / `check.jsonl`; seed-only cannot pass.
+- S5-S6: Codex projects must read `.trellis/config.yaml` `codex.dispatch_mode` (treat a missing or commented-out key as the Trellis default `inline`): in `inline` mode JSONL is not a planning-readiness gate, and seed JSONL may be deleted or marked `NOT_NEEDED_WITH_REASON`; in sub-agent mode, fill real `implement.jsonl` / `check.jsonl`; seed-only cannot pass.
 - S6-S7: Artifact Gate result must be `PASS` before reporting the task tree as executable.
 
 ## Stop Gates
@@ -81,7 +82,7 @@ If any condition below is true, stop the current phase and output a `FAIL` repor
 
 **Level 1 — Required (read before S0, ~10 min attention budget):**
 1. `references/small-model-safety.md` — small model safety (Stage State Packet, Context Budget, Evidence Discipline, Drift Reset)
-2. `references/gate-definitions.md` — Gate and failure code definitions (overview, understand the 45 failure codes)
+2. `references/gate-definitions.md` — Gate and failure code definitions (read only the "Gate output format" section, the generic/state-machine failure code group, and the group for the current phase; read each later phase's group when entering it — do not memorize all failure codes at once)
 3. This section (0. Read Workflow Contracts) and the **Stop Gates** section
 
 **Level 2 — Read when entering each phase:**
@@ -100,7 +101,7 @@ If any condition below is true, stop the current phase and output a `FAIL` repor
 |---|---|
 | After each self-review round | `references/self-review-checklist.md` (current-phase section only) |
 | Self-review report | `references/self-review-report-template.md` |
-| Gate checks | `scripts/trellis_planning_gate.py` — run mechanical scan before each phase transition |
+| Gate checks | `scripts/trellis_planning_gate.py` — run mechanical scan before each phase transition; `--phase` always names the phase being ENTERED; result is `PASS`/`CONTINUE`/`FAIL` |
 
 Every later phase must advance through the state machine and cannot skip Gates. Before each phase transition, run `scripts/trellis_planning_gate.py` (see specific commands in each phase section).
 
@@ -116,9 +117,14 @@ Locate and read:
 
 Inspect the repository before asking questions. Ask only blocking questions that cannot be answered from local context.
 
+**→ S0 wrap-up:** Run the skeleton init script to seed header-ready skeletons for every `.trellis/planning/` intermediate artifact (existing files are never overwritten):
+```bash
+python <skill-dir>/scripts/trellis_planning_init.py
+```
+
 **→ S0 Gate:** After confirming input paths and context inventory, run:
 ```bash
-python <skill-dir>/scripts/trellis_planning_gate.py --phase S1_REQUIREMENT_LEDGER --state-file .trellis/planning/planning-state.yaml
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S1_REQUIREMENT_LEDGER --state-file .trellis/planning/planning-state.json
 ```
 Only proceed to S1 if Gate result is `PASS`.
 
@@ -137,11 +143,17 @@ The first read-only pass may only output the requirement ledger. Do not create t
 
 If the source docs mention broad scopes such as PC, IOC, data integrations, mobile applets, reports, or external systems but the Full Requirement Matrix does not cover them, mark `MATRIX_INCOMPLETE` and keep extracting.
 
-**→ S1 Gate:** After completing the requirement ledger, run:
+**→ S1 Gate (entering S2):** After completing the requirement matrices, run:
 ```bash
-python <skill-dir>/scripts/trellis_planning_gate.py --phase S2_CONTRACT_LOCK --state-file .trellis/planning/planning-state.yaml --matrix .trellis/planning/full-requirement-matrix.md --mvp-matrix .trellis/planning/mvp-coverage-matrix.md
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S2_CONTRACT_LOCK --state-file .trellis/planning/planning-state.json --matrix .trellis/planning/full-requirement-matrix.md --mvp-matrix .trellis/planning/mvp-coverage-matrix.md
 ```
-Only proceed to S2 if Gate result is `PASS` and Requirement Ledger Gate is `PASS`.
+This command validates the S1 outputs (both matrices exist and the coverage counts reconcile). Only proceed to S2 if the result is `PASS`.
+
+**→ S2 Gate (entering S3):** After completing the Project Contract Lock and Contract Snapshot, run:
+```bash
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S3_FULL_MVP_TASK_CANDIDATES --state-file .trellis/planning/planning-state.json --contract .trellis/planning/contract-snapshot.yaml
+```
+This command validates the S2 outputs (contract snapshot `profile`, `forbidden_tokens`, and evidence fields). Only proceed to S3 if the result is `PASS`.
 
 ### 3. Progressive Parent/Child Task Planning
 
@@ -162,11 +174,11 @@ Read `references/analysis-output-template.md` and produce the complete planning 
 
 If sub-agent triggers apply, read `references/subagent-planning-template.md`. The main agent owns dispatch, merge, conflict resolution, and final Gate. Sub-agents only produce read-only planning drafts.
 
-**→ S3 Gate:** After completing all MVP task candidates, run:
+**→ S3 Gate (entering S4):** After completing all MVP task candidates, run:
 ```bash
-python <skill-dir>/scripts/trellis_planning_gate.py --phase S3_FULL_MVP_TASK_CANDIDATES --state-file .trellis/planning/planning-state.yaml --ledger .trellis/planning/subtask-ledger.yaml
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING --state-file .trellis/planning/planning-state.json --ledger .trellis/planning/subtask-ledger.md
 ```
-Only proceed to S4 if Gate result is `PASS`.
+This command validates the S3 outputs (ledger header, status column, and per-row legality). `CANDIDATE` is a LEGAL status at this point; proceed to S4 batch planning on `PASS` or `CONTINUE`, and fix failure codes first on `FAIL`.
 
 ### 4. Self-Review and Gate Loop (S4_PROGRESSIVE_BATCH_PLANNING → S5_FULL_MVP_PLANNING_GATE)
 
@@ -177,28 +189,34 @@ After each analysis round:
 3. Execute Requirement Ledger Gate, Contract Gate, Full MVP Planning Gate, Batch Completeness Gate, and Pre-Confirmation Gate from `references/gate-definitions.md`.
 4. For small/local models or long plans, rebuild Stage State Packet from `references/small-model-safety.md`; if it disagrees with matrices or ledgers, fix state before moving forward.
 
-**→ S4 Gate (batch complete):** After each batch, run:
+**→ S4 Gate (after each batch, re-entering S4):** After each batch, run:
 ```bash
-python <skill-dir>/scripts/trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING --state-file .trellis/planning/planning-state.yaml --ledger .trellis/planning/subtask-ledger.yaml
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING --state-file .trellis/planning/planning-state.json --ledger .trellis/planning/subtask-ledger.md
 ```
-If output is `BATCH_INCOMPLETE`, continue planning the next batch; do not ask for user confirmation.
+A `CONTINUE` result (with `BATCH_INCOMPLETE`) means non-terminal tasks remain: keep planning the next batch and do not ask for user confirmation. `CONTINUE` is an expected intermediate state, NOT an error — do not enter a fix loop. Fix failure codes first on `FAIL`.
 
-**→ S5 Gate (full planning gate):** After all batches complete, run:
+**→ S5 Gate (entering S5):** After all batches complete, run:
 ```bash
-python <skill-dir>/scripts/trellis_planning_gate.py --phase S5_FULL_MVP_PLANNING_GATE --state-file .trellis/planning/planning-state.yaml --ledger .trellis/planning/subtask-ledger.yaml --parent-prd .trellis/planning/parent-prd-draft.md
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S5_FULL_MVP_PLANNING_GATE --state-file .trellis/planning/planning-state.json --ledger .trellis/planning/subtask-ledger.md
 ```
-Only proceed to user confirmation if Gate result is `PASS`.
+This command verifies every MVP child task is terminal and assigned a Bxx batch. Only proceed to user confirmation if the result is `PASS`.
 
 Decision:
 
 - All checks pass and Full MVP Planning Gate plus Pre-Confirmation Gate are `PASS` -> ask for user confirmation.
-- Checks pass but any MVP child task remains non-terminal -> output `BATCH_INCOMPLETE` and continue planning the next batch; do not ask for confirmation.
+- Checks pass but any MVP child task remains non-terminal -> Gate outputs `CONTINUE` (with `BATCH_INCOMPLETE`); continue planning the next batch; do not ask for confirmation.
 - Any Gate fails -> output failure codes and fixes, then improve and rerun.
 - More than 5 rounds still failing -> ask the user to choose stronger model, manual review, or risk acceptance.
 
 ### 5. User Confirmation of Complete Plan
 
-Only when Pre-Confirmation Gate is `PASS`, ask:
+Before showing the confirmation request, run the S6 Gate to verify the ledger is terminal and the parent PRD draft has no placeholders:
+
+```bash
+python <skill-dir>/scripts/trellis_planning_gate.py --phase S6_USER_CONFIRMATION --state-file .trellis/planning/planning-state.json --ledger .trellis/planning/subtask-ledger.md --parent-prd .trellis/planning/parent-prd-draft.md
+```
+
+Only when this Gate (the Pre-Confirmation Gate) returns `PASS`, ask:
 
 ```text
 Please confirm the complete MVP task tree, all batch plans, Backlog boundary, Blocked items, and first creation scope. If confirmed, I will create the Trellis parent task, all planned child tasks, and their required PRD/design/implement/JSONL artifacts without writing application code.
@@ -235,14 +253,10 @@ If `task.py create` fails because developer identity is uninitialized, stop and 
 After task creation and artifact writing, run:
 
 ```bash
-python <skill-dir>/scripts/trellis_zero_gate.py \
-  --tasks .trellis/tasks \
-  --parent-task-json <parent-task-dir>/task.json \
-  --parent-prd <parent-task-dir>/prd.md \
-  --jsonl-mode <required|optional|inline>
+python <skill-dir>/scripts/trellis_zero_gate.py --tasks .trellis/tasks --parent-task-json <parent-task-dir>/task.json --parent-prd <parent-task-dir>/prd.md --jsonl-mode <required|optional|inline>
 ```
 
-Use `--jsonl-mode inline` when `codex.dispatch_mode: inline`; use `--jsonl-mode required` for sub-agent dispatch or JSONL-required tasks. If Contract Snapshot defines forbidden tokens, add `--forbidden-token` or `--forbidden-regex`; if contract conflicts cannot be simplified to forbidden tokens, add `--contract-mismatch-regex`.
+Treat a missing or commented-out `codex.dispatch_mode` key as the Trellis default `inline`. Use `--jsonl-mode inline` when `codex.dispatch_mode: inline`; use `--jsonl-mode required` for sub-agent dispatch or JSONL-required tasks. If Contract Snapshot defines forbidden tokens, add `--forbidden-token` or `--forbidden-regex`; if contract conflicts cannot be simplified to forbidden tokens, add `--contract-mismatch-regex`.
 
 Only when the mechanical scan returns `result = PASS` and Development Recommendation Gate is `PASS`, output:
 
@@ -292,4 +306,5 @@ Recommended role split: strong model for planning, small model for implementatio
 - `references/child-prd-template.md` - read when drafting or writing child task PRDs.
 - `references/task-creation-checklist.md` - read before creating the task tree.
 - `scripts/trellis_zero_gate.py` - run after task creation and artifact writing (S9); produces non-handwritten Artifact Gate counts.
-- `scripts/trellis_planning_gate.py` - **new**: run before each planning phase transition (S0→S1→S2→S3→S4→S5); enforces legal state machine transitions, validates count consistency and contract completeness, detects small-model drift.
+- `scripts/trellis_planning_init.py` - run once before finishing S0; seeds `.trellis/planning/` skeleton files (matrix/ledger headers, contract snapshot, state file) so small models fill tables in instead of drawing them; existing files are never overwritten.
+- `scripts/trellis_planning_gate.py` - run before each planning phase transition (S0→S6); `--phase` always names the phase being ENTERED and the gate mechanically validates the previous phase's outputs while enforcing legal state machine transitions; results are `PASS`/`CONTINUE`/`FAIL`, and the recorded phase does not advance on `FAIL`. The ledger status column is located by header name; malformed rows are reported as `LEDGER_ROW_MALFORMED`.

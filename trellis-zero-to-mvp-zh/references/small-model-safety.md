@@ -98,10 +98,7 @@ stage_state:
 创建任务并写入产物后，运行：
 
 ```bash
-python <skill-dir>/scripts/trellis_zero_gate.py \
-  --tasks .trellis/tasks \
-  --parent-task-json <parent-task-dir>/task.json \
-  --parent-prd <parent-task-dir>/prd.md
+python <skill-dir>/scripts/trellis_zero_gate.py --tasks .trellis/tasks --parent-task-json <parent-task-dir>/task.json --parent-prd <parent-task-dir>/prd.md
 ```
 
 如有 Contract Snapshot forbidden tokens，追加：
@@ -142,6 +139,7 @@ python <skill-dir>/scripts/trellis_zero_gate.py \
 - [ ] 已定位现有代码/测试结构（非空项目时）
 - [ ] 尚未起草任何子任务 PRD
 - [ ] Level 1 参考文件已读取
+- [ ] 已运行 `trellis_planning_init.py` 生成 `.trellis/planning/` 骨架文件
 - [ ] 已运行 `trellis_planning_gate.py --phase S1_REQUIREMENT_LEDGER` 且结果为 PASS
 
 ### S1 需求账本阶段检查
@@ -162,17 +160,18 @@ python <skill-dir>/scripts/trellis_zero_gate.py \
 - [ ] 不适用字段写 `not-applicable`，没有把 Java/RuoYi 字段套到非 Java 项目
 - [ ] 无未裁决 `CONTRACT_CONFLICT`（如有已阻塞用户确认）
 - [ ] 尚未开始任务拆分和 PRD 起草
-- [ ] Contract Gate = PASS
+- [ ] 已运行 `trellis_planning_gate.py --phase S3_FULL_MVP_TASK_CANDIDATES` 且结果为 PASS（即 Contract Gate）
 
 ### S3 任务候选阶段检查
 
 - [ ] 全部 MVP `TASK` 需求都有目标 Task ID
 - [ ] 每个 Task ID 有完整字段（标题、依赖、优先级、复杂度）
-- [ ] Small Model Mode 下，一个子任务只覆盖一个主实体 CRUD / 一个接口组 / 一个状态流转 / 一个页面 / 一个聚合查询
+- [ ] Small Model Mode 下，一个子任务只覆盖一个主实体 CRUD / 一个接口组 / 一个状态流转 / 一个页面 / 一个聚合查询 / 一个脚手架/基建交付
+- [ ] 任务动作为 gap-task 或承载 MERGED 横切约束的任务没有套用实体 CRUD 模板（无虚构实体、表、CRUD 接口、页面、权限；违反 = GAP_TASK_CRUD_TEMPLATE_HIT）
 - [ ] 高复杂度任务已被拆分为中/低复杂度（或指定了 design.md + implement.md）
 - [ ] 模型没有用"强耦合""同一流程"为理由自行豁免超大任务
-- [ ] 已输出 Subtask Planning Ledger（所有 TASK 任务都有行）
-- [ ] 已运行 `trellis_planning_gate.py --phase S3_FULL_MVP_TASK_CANDIDATES` 且结果为 PASS
+- [ ] 已输出 Subtask Planning Ledger（所有 TASK 任务都有行，落盘为 `subtask-ledger.md`）
+- [ ] 已运行 `trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING` 且结果为 PASS 或 CONTINUE（CANDIDATE 在本阶段是合法状态）
 
 ### S4 批次规划阶段检查
 
@@ -181,7 +180,7 @@ python <skill-dir>/scripts/trellis_zero_gate.py \
 - [ ] 不存在的 `P0P1_ONLY_PLAN`（P2/P3 任务也已规划）
 - [ ] 后续批次不是"待规划"；已有冻结的任务边界、REQ 覆盖、依赖、复杂度和产物需求
 - [ ] 子任务 PRD 包含"任务影响面矩阵"
-- [ ] 每批完成后运行 `trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING`
+- [ ] 每批完成后运行 `trellis_planning_gate.py --phase S4_PROGRESSIVE_BATCH_PLANNING`（重入 S4；`CONTINUE` 表示继续下一批，是预期中间态，不是错误）
 
 ### S5 门控阶段检查
 
@@ -192,6 +191,7 @@ python <skill-dir>/scripts/trellis_zero_gate.py \
 - [ ] 不存在 UNASSIGNED_MVP_REQ、UNBATCHED_TASK、P0P1_ONLY_PLAN、DEFERRED_PRD_WITHOUT_PLAN
 - [ ] 无占位符在父/子 PRD 草案中
 - [ ] 已运行 `trellis_planning_gate.py --phase S5_FULL_MVP_PLANNING_GATE` 且结果为 PASS
+- [ ] 展示用户确认前，已运行 `trellis_planning_gate.py --phase S6_USER_CONFIRMATION --parent-prd .trellis/planning/parent-prd-draft.md` 且结果为 PASS
 
 ### 单调收敛保护
 
