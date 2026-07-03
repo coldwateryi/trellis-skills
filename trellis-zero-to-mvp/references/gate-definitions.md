@@ -101,6 +101,9 @@ Failure codes are grouped by phase. **Small models only need to read the generic
 | `FRAMEWORK_CONVENTION_MISSING` | Framework generation/directory/base class/annotation is involved but project convention is missing | Fill Framework Convention Design |
 | `MANUAL_ACCEPTANCE_UNCLEAR` | Manual acceptance is required but preconditions, steps, pass criteria, or evidence are missing | Fill Manual Acceptance Design |
 | `OPS_DOC_CONTRACT_MISSING` | Config/deploy/scheduled/external system is involved but documentation/ops handoff is missing | Fill Documentation and Operations Handoff |
+| `SCAFFOLDING_DATA_FIELDS_HIT` | A scaffolding/infrastructure task defines business data fields (id/status/name etc.) in design.md, conflicting with the rule that scaffolding tasks must not create business tables | Remove the Data/State field table, or reclassify the task as a CRUD task that includes a business entity (register in the requirement matrix first) |
+| `SCAFFOLDING_CRUD_ARTIFACT_HIT` | A scaffolding/infrastructure task's implement.md file plan includes business CRUD artifacts such as Controller/Service/Mapper/Vue/API files | Remove those artifacts from the file plan; keep only pom wiring, directory skeleton, and SQL initialisation files |
+| `DESIGN_SECTION_DUPLICATE_HIT` | design.md contains 2 or more design sections with identical content, indicating invalid placeholder-filled sections | Provide concrete, section-specific design content for each design section |
 
 ## Gate Output Format
 
@@ -288,6 +291,9 @@ PASS conditions:
 - `design_surface_missing_hits = 0`.
 - `declared_gate_mismatch_hits = 0`.
 - `external_config_hits = 0`.
+- `scaffolding_data_fields_hits = 0`.
+- `scaffolding_crud_artifact_hits = 0`.
+- `design_section_duplicate_hits = 0`.
 - Mechanical output `result = PASS`.
 
 FAIL or PENDING means do not claim the task tree is executable.

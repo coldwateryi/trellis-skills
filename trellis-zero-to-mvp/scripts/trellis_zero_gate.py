@@ -61,6 +61,59 @@ MARKDOWN_HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*$", re.MULTILINE)
 
 YES_VALUES = {"是", "yes", "y", "true", "1", "涉及", "需要", "involved", "required"}
 
+# Detect if task is scaffolding/infrastructure delivery
+SCAFFOLDING_TASK_RE = re.compile(
+    r"(Task granularity|本任务粒度).*[:：]\s*(scaffolding|脚手架|基建)",
+    re.IGNORECASE,
+)
+
+# Data/State section heading detection (bilingual)
+DATA_STATE_SECTION_RE = re.compile(
+    r"^##\s+(Data\s*/\s*State|数据\s*/\s*状态)\s*$", re.MULTILINE | re.IGNORECASE
+)
+# Common business field keywords
+FIELD_TABLE_KEYWORDS_RE = re.compile(
+    r"\b(id|status|name|type|code|created_at|updated_at|remark|enabled|sort)\b",
+    re.IGNORECASE,
+)
+
+# CRUD artifact file name patterns (one per check)
+_CRUD_ARTIFACT_CHECKS = [
+    re.compile(r"\b\w+Controller\.java\b"),
+    re.compile(r"\b\w+ServiceImpl\.java\b"),
+    re.compile(r"\b\w+Mapper\.java\b"),
+    re.compile(r"\b\w+Mapper\.xml\b"),
+    re.compile(r"\b\w+Domain\.java\b"),
+    re.compile(r"\b\w+Entity\.java\b"),
+    re.compile(r"\b\w+\.vue\b"),
+    re.compile(r"/src/api/\S+\.js\b"),
+]
+# Exceptions: module registration and application classes are not CRUD artifacts
+_CRUD_EXCEPTION_RE = re.compile(
+    r"\bSzWaterModule\.java\b|\bApplication\.java\b|\.gitkeep",
+    re.IGNORECASE,
+)
+
+# Generic metadata sections in design.md that don't participate in duplicate detection
+_DESIGN_META_SECTIONS = frozenset({
+    "project contract reference",
+    "需求覆盖",
+    "design surface coverage",
+    "上下文清单",
+    "决策表",
+    "外部配置",
+    "契约",
+    "编排-计算分离",
+    "挂载点清单",
+    "非目标",
+    "context checklist",
+    "decision table",
+    "external config",
+    "contract",
+    "任务影响面矩阵",
+    "task impact matrix",
+})
+
 
 def read_text(path: Path) -> str:
     try:
@@ -328,6 +381,114 @@ def design_surface_scan(
     }
 
 
+def is_scaffolding_task(task_dir: Path) -> bool:
+    """Check if task is scaffolding/infrastructure delivery (reads granularity from prd.md)."""
+    prd = task_dir / "prd.md"
+    if not prd.exists():
+        return False
+    return bool(SCAFFOLDING_TASK_RE.search(read_text(prd)))
+
+
+def _has_field_table(section: str) -> bool:
+    """Return True if section contains a table row with ≥2 common field keywords."""
+    for line in section.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|") or "---" in stripped:
+            continue
+        matches = FIELD_TABLE_KEYWORDS_RE.findall(stripped)
+        if len({m.lower() for m in matches}) >= 2:
+            return True
+    return False
+
+
+def semantic_scan(
+    tasks_root: Path,
+    dirs: list[Path],
+    parent_dir: Path | None,
+    sample_limit: int,
+) -> dict:
+    """Second-layer semantic detection: catch scaffolding overreach and placeholder-filled design sections."""
+    scaffolding_data_fields_hits: list[str] = []
+    scaffolding_crud_artifact_hits: list[str] = []
+    design_section_duplicate_hits: list[str] = []
+
+    for task_dir in dirs:
+        if parent_dir is not None and task_dir == parent_dir:
+            continue
+
+        is_scaffolding = is_scaffolding_task(task_dir)
+
+        # Check 1: Scaffolding task with Data/State field table in design.md
+        if is_scaffolding:
+            design_md = task_dir / "design.md"
+            if design_md.exists():
+                text = read_text(design_md)
+                section = markdown_section(text, DATA_STATE_SECTION_RE)
+                if section and _has_field_table(section):
+                    scaffolding_data_fields_hits.append(rel(design_md, tasks_root))
+
+        # Check 2: Scaffolding task with CRUD artifacts in implement.md file plan
+        if is_scaffolding:
+            impl_md = task_dir / "implement.md"
+            if impl_md.exists():
+                text = read_text(impl_md)
+                for lineno, line in enumerate(text.splitlines(), 1):
+                    if _CRUD_EXCEPTION_RE.search(line):
+                        continue
+                    for pat in _CRUD_ARTIFACT_CHECKS:
+                        if pat.search(line):
+                            scaffolding_crud_artifact_hits.append(
+                                f"{rel(impl_md, tasks_root)}:{lineno}"
+                            )
+                            break  # one hit per line
+
+        # Check 3: Duplicate design sections in design.md (placeholder filling pattern)
+        design_md = task_dir / "design.md"
+        if design_md.exists():
+            text = read_text(design_md)
+            all_h2 = list(re.finditer(r"^##\s+(.+?)\s*$", text, re.MULTILINE))
+            section_bodies: dict[str, str] = {}
+            for idx, match in enumerate(all_h2):
+                title = match.group(1).strip()
+                if title.lower() in _DESIGN_META_SECTIONS:
+                    continue
+                body_start = match.end()
+                body_end = (
+                    all_h2[idx + 1].start()
+                    if idx + 1 < len(all_h2)
+                    else len(text)
+                )
+                body = text[body_start:body_end].strip()
+                if not body:
+                    continue
+                section_bodies[title] = body
+
+            if len(section_bodies) >= 3:
+                body_to_titles: dict[str, list[str]] = {}
+                for title, body in section_bodies.items():
+                    body_to_titles.setdefault(body, []).append(title)
+                for body, titles in body_to_titles.items():
+                    if len(titles) >= 2:
+                        design_section_duplicate_hits.append(
+                            f"{rel(design_md, tasks_root)}: duplicate sections: {', '.join(titles)}"
+                        )
+
+    return {
+        "scaffolding_data_fields_hits": len(scaffolding_data_fields_hits),
+        "scaffolding_data_fields_examples": first_examples(
+            scaffolding_data_fields_hits, sample_limit
+        ),
+        "scaffolding_crud_artifact_hits": len(scaffolding_crud_artifact_hits),
+        "scaffolding_crud_artifact_examples": first_examples(
+            scaffolding_crud_artifact_hits, sample_limit
+        ),
+        "design_section_duplicate_hits": len(design_section_duplicate_hits),
+        "design_section_duplicate_examples": first_examples(
+            design_section_duplicate_hits, sample_limit
+        ),
+    }
+
+
 def requirement_section(text: str) -> str:
     marker = re.search(r"^##\s+(需求 ID|Requirement IDs)\s*$", text, re.MULTILINE)
     if not marker:
@@ -402,6 +563,9 @@ def declared_gate_mismatch(parent_prd: Path | None, actual: dict) -> dict:
         ),
         "design_surface_missing_hits": actual.get("design_surface_missing_hits", 0),
         "external_config_hits": actual.get("external_config_hits", 0),
+        "scaffolding_data_fields_hits": actual.get("scaffolding_data_fields_hits", 0),
+        "scaffolding_crud_artifact_hits": actual.get("scaffolding_crud_artifact_hits", 0),
+        "design_section_duplicate_hits": actual.get("design_section_duplicate_hits", 0),
     }
 
     mismatches: list[str] = []
@@ -489,6 +653,12 @@ def main() -> int:
         parent_task_json.parent if parent_task_json else None,
         args.sample_limit,
     )
+    semantic_counts = semantic_scan(
+        tasks_root,
+        dirs,
+        parent_task_json.parent if parent_task_json else None,
+        args.sample_limit,
+    )
     coverage_counts = coverage_scan(parent_prd)
 
     result = {
@@ -498,6 +668,7 @@ def main() -> int:
         **file_counts,
         **artifact_counts,
         **design_surface_counts,
+        **semantic_counts,
         **coverage_counts,
     }
     result.update(declared_gate_mismatch(parent_prd, result))
@@ -525,6 +696,9 @@ def main() -> int:
         "declared_gate_mismatch_hits",
         "external_config_hits",
         "scanned_task_mismatch_hits",
+        "scaffolding_data_fields_hits",
+        "scaffolding_crud_artifact_hits",
+        "design_section_duplicate_hits",
     ]
     result["failure_codes"] = [key for key in fail_keys if result.get(key, 0)]
     result["result"] = "FAIL" if result["failure_codes"] else "PASS"

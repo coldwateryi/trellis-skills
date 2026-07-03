@@ -101,6 +101,9 @@
 | `FRAMEWORK_CONVENTION_MISSING` | 涉及框架生成/目录/基类/注解但缺项目框架约定 | 补齐 Framework Convention Design |
 | `MANUAL_ACCEPTANCE_UNCLEAR` | 需要人工验收但缺前置条件、步骤、通过标准和证据 | 补齐 Manual Acceptance Design |
 | `OPS_DOC_CONTRACT_MISSING` | 涉及配置、部署、定时、外部系统但缺文档/运维交接 | 补齐 Documentation and Operations Handoff |
+| `SCAFFOLDING_DATA_FIELDS_HIT` | 脚手架/基建交付任务在 design.md 中定义了业务数据字段（id/status/name等），与脚手架不创建业务表的约束冲突 | 删除 Data/State 字段表，或将任务重新分类为包含业务实体的 CRUD 任务（需先在需求矩阵登记） |
+| `SCAFFOLDING_CRUD_ARTIFACT_HIT` | 脚手架/基建交付任务的 implement.md 文件计划包含业务 Controller/Service/Mapper/Vue/API 等 CRUD 产物 | 从文件计划中删除这些产物，只保留 pom 接线、目录骨架和 SQL 初始化文件 |
+| `DESIGN_SECTION_DUPLICATE_HIT` | design.md 中存在 2 个以上内容完全相同的设计章节，说明章节内容是无效的占位符填充 | 为每个设计章节提供与该章节语义相关的具体设计内容 |
 
 ## Gate 输出格式
 
@@ -288,6 +291,9 @@ PASS 条件：
 - `design_surface_missing_hits = 0`。
 - `declared_gate_mismatch_hits = 0`。
 - `external_config_hits = 0`。
+- `scaffolding_data_fields_hits = 0`。
+- `scaffolding_crud_artifact_hits = 0`。
+- `design_section_duplicate_hits = 0`。
 - 机械扫描输出 `result = PASS`。
 
 FAIL 或 PENDING 时不得汇报任务树可执行。
