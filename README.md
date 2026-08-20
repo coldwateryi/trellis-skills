@@ -1,3 +1,5 @@
+
+
 # Trellis 需求交付技能集
 
 本仓库为 Codex CLI、Claude Code 以及其他支持 skill 的 CLI 工具提供一套 Trellis 工作流技能，覆盖从原始需求文档到完整交付的全流程——**分析 → 规划 → 追踪 → 审计 → 补缺 → 验收**。
@@ -575,7 +577,7 @@ trellis-implement-tdd-zh（TDD 实现）→ trellis-debug-systematic-zh（遇红
 
 脚本会优先检查当前目录是否存在 `.trellis/`。如果当前目录是已初始化的 Trellis 项目，默认安装到该项目的项目级 skill 目录；如果当前目录不是 Trellis 项目，会提示输入目标项目目录。若用户输入的目录仍未发现 `.trellis/`，脚本会询问是否改为安装到全局 skill 目录。
 
-随后询问是否安装中文版 skill：选择是安装 5 个中文版 skill（`trellis-zero-to-mvp-zh`、`trellis-mvp-to-delivery-zh`、`trellis-implement-tdd-zh`、`trellis-debug-systematic-zh`、`trellis-review-twostage-zh`）；选择否安装 5 个英文版 skill（`trellis-zero-to-mvp`、`trellis-mvp-to-delivery`、`trellis-implement-tdd`、`trellis-debug-systematic`、`trellis-review-twostage`）。
+随后询问是否安装中文版 skill：选择是安装 7 个中文版 skill（`trellis-zero-to-mvp-zh`、`trellis-mvp-to-delivery-zh`、`trellis-implement-tdd-zh`、`trellis-debug-systematic-zh`、`trellis-review-twostage-zh`、`trellis-delivery-controller-zh`、`trellis-skill-assimilator-zh`）；选择否安装 7 个英文版 skill（`trellis-zero-to-mvp`、`trellis-mvp-to-delivery`、`trellis-implement-tdd`、`trellis-debug-systematic`、`trellis-review-twostage`、`trellis-delivery-controller`、`trellis-skill-assimilator`）。
 
 项目级默认安装位置：
 
